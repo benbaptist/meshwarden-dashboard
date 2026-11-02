@@ -1,0 +1,70 @@
+# Dashboard parity gaps: mock UI to live backend
+
+**Scope:** this document covers the browser UI and the Go HTTP/WebSocket bridge in this repository. The matching daemon-side work is tracked in the [daemon parity gap inventory](https://github.com/benbaptist/meshwarden-daemon/blob/main/DAEMON_PARITY_GAPS.md).
+
+## Summary
+
+The Go bridge already exposes the daemon's current gRPC methods, and a test checks that every unary RPC has a REST route and every stream is exposed. The missing work is not broad route coverage: the dashboard still initializes from mock data and has no live API integration, and some mock UI concepts have no current daemon RPC or response fields. For those, adding a Go route alone cannot close the gap; the daemon contract and implementation must come first.
+
+Status labels describe the current code, not MeshCore's theoretical capabilities:
+
+- **Already supported** — the current Go bridge has a suitable endpoint and the daemon RPC exists.
+- **Partial** — there is relevant data or an operation, but the mock UI needs an adapter, more fields, or additional semantics.
+- **Missing** — there is no suitable current endpoint/contract for the requested UI behavior.
+- **Frontend-local** — this is per-browser presentation state; it does not need a daemon API unless product requirements change.
+
+## Existing bridge surface
+
+The current bridge provides REST endpoints for status/device information and configuration, contacts, messages, channels, packet queries/statistics, and proxy status; `/api/v1/health` and `/api/v1/ws` provide health and live events. The endpoint-to-RPC table is in [DEVELOPMENT.md](./DEVELOPMENT.md). The Go test `TestRoutesCoverEveryRPC` checks current RPC coverage.
+
+Existing end-to-end areas to wire first:
+
+| UI area | Status | Current API and integration work |
+|---|---|---|
+| Node/device status and identity | **Partial** | `GET /status`, `/device/self`, `/device/info`, `/device/battery`, `/device/stats`, `/health`; load and map these into the settings/account view. `GetStatus` has daemon/device connectivity, device name/key, transport, and daemon version; device detail payloads are generic JSON. |
+| Contact list, sync, removal, ping | **Partial** | `GET /contacts`, `POST /contacts/sync`, `DELETE /contacts/{publicKey}`, and `POST /contacts/{publicKey}/ping` exist. Implement list pagination/filtering, map the response to the view model, and treat removal as `onDevice=false` rather than assuming the daemon erased the archived contact. |
+| Advertise self | **Already supported** | `POST /device/advert` accepts `flood`; call it for the UI's Flood/Zero Hop choices and report the command result. |
+| Direct and channel conversations | **Partial** | `GET/POST /messages` and channel-message routes exist. Load older history with pagination, map response fields, send via the correct route, and reconcile the returned message ID/ack state with subsequent REST or event updates. |
+| Channel list and live slot details | **Partial** | `GET /channels` lists channels currently on the device. Map `index`, `channelId`, `name`, and `flags`; use the stable daemon channel ID for history queries where available, not a fabricated string ID. |
+| Live updates | **Partial** | `/api/v1/ws` relays daemon events and connection status. Add a browser WebSocket client, event-to-store updates, reconnect behavior, and REST refresh after reconnect/status recovery. |
+
+### Response and event adaptation required
+
+The Go bridge returns protobuf JSON (camelCase), while the mock UI uses JavaScript objects with different names and sometimes different structures. Add one explicit frontend adapter/model boundary rather than letting every view interpret wire payloads independently. Examples:
+
+- `publicKey`, `advName`, `lastSeen`, `advLat`, and `advLon` need mapping to the current contact view model's `public_key`, `adv_name`, `last_seen`, `adv_lat`, and `adv_lon`.
+- `MessageRecord.direction` is `in`/`out`, while the mock view uses `dir`; timestamps and `channelIdx`/`channelId` also need consistent mapping. The UI expects a sender label in some room conversations, but the current message response has no `sender` field (daemon-side gap below).
+- `Contact.outPath`/`outPathLen` are not the UI's `{mode, hops}` path object. A display/edit conversion needs an agreed representation; writing edits back requires a daemon operation.
+- The daemon returns numeric `channelId` and slot `index`; the mock uses IDs such as `ch-public` and a `slot` field. Use a stable canonical ID in routes, Vue keys, and message queries, with a view adapter for labels.
+- `JsonResponse.json` and event `payloadJson` are inlined JSON values by the bridge. Do not parse them as strings a second time.
+- Command operations can return HTTP 200 with `{ "ok": false, "error": "..." }`; check `ok` rather than treating every 2xx as success. Transport/RPC errors use the documented `{code,message}` body.
+
+## UI parity gaps by feature
+
+| Mock UI behavior/data | Status | Dashboard-side work / dependency |
+|---|---|---|
+| Initial load and shared reactive store | **Missing** | Replace `MW.mockData` initialization in `html/js/store.js` with API-backed loading and a request/error/loading lifecycle. Add a small browser API client for REST and WebSocket. This is the entry point for all live functionality. |
+| Manual Add contact form (key, type, optional name) | **Missing** | No current REST route exists. Requires a new daemon gRPC operation/defined semantics first; then add the Go route, generated client stubs if the proto changes, and call it from the form. Existing sync only fetches contacts from the node. |
+| Contact profile details: name/type/location/last heard | **Partial** | Map current daemon contact fields. Coordinates and seen times are present; account for zero-valued coordinates/timestamps as unknown according to the agreed contract. |
+| Contact model/firmware, battery, SNR, and room `authed` mock fields | **Missing/Partial** | These are not fields in the typed contact response. The current local-device battery endpoint is not per-contact telemetry. Only render fields for which the daemon supplies data; per-contact details require the daemon work in the companion document. |
+| Favorite toggle | **Frontend-local** | Persist the user's favorites in browser-local storage (or define a separate user-preferences service if cross-device sync is required); no device gRPC route is needed for the current mock behavior. |
+| Path display/editor and selectable hash width | **Partial** | Read the current device-reported path where possible and present a conversion to the editor model. Path mutation needs a daemon API. The selected hash width is currently mock state; retain it as a browser preference unless a daemon-owned source of truth is specified. |
+| Contact telemetry fetch, saved password, forget, and five-entry history | **Missing** | No current endpoint accepts a contact key/password or returns/persists remote telemetry history. Depends on a daemon RPC/storage contract; keep saved-password handling in an explicitly chosen secure client-side mechanism rather than returning secrets from the API. |
+| Room authentication gate | **Missing** | No current endpoint provides room auth or an authenticated room session. Depends on daemon semantics and service support; do not preserve the mock rule that any non-empty password succeeds. |
+| Repeater Manage screen | **Missing / requirement incomplete** | The existing view explicitly says remote administration is under construction (advertisements, ACLs, radio settings). There is no current remote-admin endpoint. Define the specific actions and target/authorization model before adding API routes; local `/device/*` configuration is not remote repeater administration. |
+| Create/join private/public channels, re-join Public, copy created secret | **Missing** | Current `GET /channels`, channel messaging, and backfill do not provide create/join/configure operations. Depends on new daemon contracts and service work. The Go route should expose typed operations and safe secret handling once those exist. |
+| Channel labels/type/secret and unread badges | **Partial** | List response supplies current channel slot/name/flags/stable ID but not a display-ready mock object or channel secret. Adapt available fields. Unread/read state can remain browser-local for the current single-user UI; define whether channel secrets are ever returned and when. |
+| Room conversation participant/sender labels | **Partial** | The REST/WebSocket transport is available, but the current daemon message record does not provide the mock's `sender` label. Depends on daemon ingestion/storage/contract work, then map it in the browser. |
+| Map, clipboard sharing, theme | **Already supported / Frontend-local** | Map coordinates come from contact data; map tiles and share/copy are browser features. Theme preference should stay client-side. No new daemon route is implied. |
+| Settings identity, node radio display, logout | **Partial** | Load available status/self/device fields. `role: "Owner"` is mock-only; the Go API currently uses a configured bearer token, not user accounts. There is no logout/session-revocation endpoint. Decide whether logout only clears a browser-held token or whether user sessions/roles are a product requirement. |
+| Packet log/statistics and proxy details | **Already supported** | Existing endpoints are available but not represented as a view in the current mock UI; they are not required for parity with the views currently shown. |
+
+## Work order and validation
+
+1. Agree on which fields are browser preferences versus daemon/device state, and define canonical frontend contact, message, and channel models.
+2. Add the browser REST/WebSocket client and adapters; wire status, contacts, messages, channels, ping, advertise, and map using existing routes. Cover pagination, errors, in-band command failures, and reconnect/refetch behavior.
+3. For each missing feature, implement the daemon contract/service/storage first (see [daemon gap list](../daemon/DAEMON_PARITY_GAPS.md)); then regenerate the Go gRPC client and add the corresponding Go REST route and route tests.
+4. Connect the remaining UI actions only after the relevant operation and error behavior are defined. Keep user-specific read/favorite/theme state in the browser unless cross-device persistence is explicitly required.
+5. Validate with Go `make test`, daemon tests for new service/storage behavior, frontend tests for field adapters and event updates, and an end-to-end run against a fake gRPC daemon covering success, in-band failure, RPC failure, and reconnect.
+
+This is a gap inventory, not an implementation: no runtime code or APIs are changed by this document.
