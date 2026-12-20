@@ -11,6 +11,12 @@
     return Math.round((h % 360) * 137.508) % 360; // golden-angle spread
   }
 
+  // A contact may arrive without a public key (e.g. the node account before
+  // the first load finishes), so never assume the field is there.
+  function keyOf(contact) {
+    return (contact && contact.public_key) || "";
+  }
+
   MW.components.Avatar = {
     name: "MwAvatar",
     props: {
@@ -23,7 +29,7 @@
         return MW.store.contactType(this.contact);
       },
       style: function () {
-        var h = hueFromKey(this.contact.public_key);
+        var h = hueFromKey(keyOf(this.contact));
         return {
           background:
             "linear-gradient(135deg, hsl(" + h + ", 45%, 38%), hsl(" + ((h + 40) % 360) + ", 50%, 28%))",

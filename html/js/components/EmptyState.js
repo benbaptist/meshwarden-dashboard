@@ -16,6 +16,7 @@
       '<div class="empty-state__icon"><mw-icon :name="icon" :size="32" /></div>' +
       '<h3 v-if="title">{{ title }}</h3>' +
       '<p v-if="subtitle">{{ subtitle }}</p>' +
+      "<slot />" +
       "</div>",
   };
 })();

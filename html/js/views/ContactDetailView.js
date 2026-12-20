@@ -1,11 +1,12 @@
 /* Contact detail page — shown for every contact type. For companions and
-   room servers it's reached via the chat header's info icon (or the room
-   login screen); for repeaters and sensors it's the default panel.
+   room servers it's reached via the chat header's info icon; for repeaters
+   and sensors it's the default panel.
 
    Actions live directly under the hero: Ping (repeaters/rooms only),
-   Manage (repeaters only, placeholder), Map (when the node advertises a
-   position), Favorite, Share, Delete.
-   Path and Telemetry get their own cards below the identity card. */
+   Manage (repeaters only, behind store.features.manage), Map (when the node
+   advertises a position), Favorite, Share, Delete.
+   The Path and Telemetry cards are behind store.features.pathEdit and
+   store.features.telemetry — the daemon cannot back them yet. */
 
 (function () {
   window.MW = window.MW || {};
@@ -19,8 +20,13 @@
         store: MW.store,
         editingPath: false,
         confirmDelete: false,
+        deleteBusy: false,
+        deleteError: "",
         shared: false,
-        // telemetry fetch modal
+        pingBusy: false,
+        pingMs: null,
+        pingError: "",
+        // telemetry fetch modal (only reachable when store.features.telemetry)
         telePrompt: false,
         telePassword: "",
         teleRemember: true,
@@ -31,17 +37,17 @@
       };
     },
     computed: {
-      ping: function () {
-        return this.store.pings[this.contact.public_key] || { state: "idle", ms: null };
-      },
       pingable: function () {
         return this.store.canPing(this.contact);
       },
       manageable: function () {
-        return this.contact.type === 2;
+        return this.contact.type === 2 && this.store.features.manage;
       },
       isFav: function () {
         return this.store.isFav(this.contact.public_key);
+      },
+      seenText: function () {
+        return this.contact.last_seen == null ? "never" : this.store.timeAgo(this.contact.last_seen) + " ago";
       },
       coords: function () {
         if (this.contact.adv_lat == null) return "—";
@@ -51,8 +57,8 @@
         return this.contact.adv_lat != null && this.contact.adv_lon != null;
       },
       backTarget: function () {
-        // Companions/rooms open this page on top of their chat (or login
-        // gate); repeaters/sensors are leaf pages under the contact list.
+        // Companions/rooms open this page on top of their chat;
+        // repeaters/sensors are leaf pages under the contact list.
         var chatty = this.contact.type === 1 || this.contact.type === 3;
         return chatty ? "/contacts/" + this.contact.public_key : "/contacts";
       },
@@ -69,10 +75,10 @@
         });
       },
       tele: function () {
-        return this.store.telemetryFor(this.contact.public_key);
+        return this.store.telemetryFor(this.contact.public_key) || { password: null, history: [] };
       },
       teleHistory: function () {
-        return this.tele.history.slice(0, 5);
+        return (this.tele.history || []).slice(0, 5);
       },
       lastTele: function () {
         return this.store.lastTelemetry(this.contact.public_key);
@@ -99,7 +105,26 @@
     },
     methods: {
       doPing: function () {
-        if (this.ping.state !== "busy") this.store.ping(this.contact.public_key);
+        var self = this;
+        if (this.pingBusy) return;
+        this.pingBusy = true;
+        this.pingError = "";
+        this.pingMs = null;
+        Promise.resolve(this.store.ping(this.contact.public_key)).then(
+          function (res) {
+            self.pingBusy = false;
+            if (res && res.ok) {
+              self.pingMs = res.ms != null ? res.ms : null;
+              setTimeout(function () { self.pingMs = null; }, 4000);
+            } else {
+              self.pingError = (res && res.error) || "No reply from the node.";
+            }
+          },
+          function (err) {
+            self.pingBusy = false;
+            self.pingError = (err && err.message) || "Ping failed.";
+          }
+        );
       },
       doShare: function () {
         var self = this;
@@ -115,17 +140,33 @@
           ta.value = text;
           document.body.appendChild(ta);
           ta.select();
-          try { document.execCommand("copy"); } catch (e) { /* mock phase */ }
+          try { document.execCommand("copy"); } catch (e) { /* clipboard blocked */ }
           document.body.removeChild(ta);
           done();
         }
       },
       doDelete: function () {
-        this.confirmDelete = false;
-        this.store.removeContact(this.contact.public_key);
-        this.$router.push("/contacts");
+        var self = this;
+        if (this.deleteBusy) return;
+        this.deleteBusy = true;
+        this.deleteError = "";
+        Promise.resolve(this.store.removeContact(this.contact.public_key)).then(
+          function (res) {
+            self.deleteBusy = false;
+            if (res && res.ok) {
+              self.confirmDelete = false;
+              self.$router.push("/contacts");
+            } else {
+              self.deleteError = (res && res.error) || "The contact was not removed.";
+            }
+          },
+          function (err) {
+            self.deleteBusy = false;
+            self.deleteError = (err && err.message) || "The contact was not removed.";
+          }
+        );
       },
-      /* ---------- telemetry fetch ---------- */
+      /* ---------- telemetry fetch (behind store.features.telemetry) ---------- */
       startFetch: function () {
         var saved = this.tele.password;
         if (saved != null) this.runFetch(saved, true, true);
@@ -173,8 +214,8 @@
       '  <div style="max-width:520px;margin:0 auto">' +
       '    <div class="action-row">' +
       '      <button v-if="pingable" class="action-btn" @click="doPing">' +
-      '        <mw-icon name="satellite-dish" :size="19" :class="{ pinging: ping.state === \'busy\' }" />' +
-      '        <span>{{ ping.state === "busy" ? "Pinging…" : ping.state === "done" ? ping.ms + " ms" : "Ping" }}</span>' +
+      '        <mw-icon name="satellite-dish" :size="19" :class="{ pinging: pingBusy }" />' +
+      '        <span>{{ pingBusy ? "Pinging…" : pingMs != null ? pingMs + " ms" : "Ping" }}</span>' +
       '      </button>' +
       '      <button v-if="manageable" class="action-btn" @click="$router.push(\'/contacts/\' + contact.public_key + \'/manage\')">' +
       '        <mw-icon name="sliders-horizontal" :size="19" /><span>Manage</span>' +
@@ -188,20 +229,20 @@
       '      <button class="action-btn" :class="{ \'is-active\': shared }" @click="doShare">' +
       '        <mw-icon :name="shared ? \'check\' : \'share-2\'" :size="19" /><span>{{ shared ? "Copied" : "Share" }}</span>' +
       '      </button>' +
-      '      <button class="action-btn action-btn--danger" @click="confirmDelete = true">' +
+      '      <button class="action-btn action-btn--danger" @click="deleteError = \'\'; confirmDelete = true">' +
       '        <mw-icon name="trash-2" :size="19" /><span>Delete</span>' +
       '      </button>' +
       '    </div>' +
+      '    <p v-if="pingError" class="path-hint path-hint--err" style="margin:-8px 0 16px">{{ pingError }}</p>' +
 
       '    <div class="card">' +
       '      <div class="card__title">Node</div>' +
-      '      <div class="kv"><span class="kv__k">Last heard</span><span class="kv__v">{{ store.timeAgo(contact.last_seen) }} ago</span></div>' +
+      '      <div class="kv"><span class="kv__k">Last heard</span><span class="kv__v">{{ seenText }}</span></div>' +
       '      <div class="kv"><span class="kv__k">Location</span><span class="kv__v mono">{{ coords }}</span></div>' +
-      '      <div class="kv" v-if="contact.model"><span class="kv__k">Hardware</span><span class="kv__v">{{ contact.model }}</span></div>' +
-      '      <div class="kv" v-if="contact.firmware"><span class="kv__k">Firmware</span><span class="kv__v">{{ contact.firmware }}</span></div>' +
       '    </div>' +
 
-      '    <div class="card">' +
+      // Path editing is not wired to the daemon yet.
+      '    <div v-if="store.features.pathEdit" class="card">' +
       '      <div class="card__head">' +
       '        <div class="card__title">Path</div>' +
       '        <button class="btn btn--ghost btn--sm" @click="editingPath = true">' +
@@ -218,22 +259,18 @@
       '      </div>' +
       '    </div>' +
 
-      '    <div class="card">' +
+      // Telemetry is not wired to the daemon yet.
+      '    <div v-if="store.features.telemetry" class="card">' +
       '      <div class="card__head">' +
       '        <div class="card__title">Telemetry</div>' +
       '        <span class="refresh-chip" :class="{ \'is-fresh\': refreshChip.fresh, \'is-failed\': refreshChip.failed }">' +
       '          <mw-icon name="clock" :size="12" /> {{ refreshChip.text }}' +
       '        </span>' +
       '      </div>' +
-      '      <div class="kv"><span class="kv__k">Battery</span><span class="kv__v">{{ contact.battery != null ? contact.battery + "%" : "Mains" }}</span></div>' +
-      '      <div class="kv"><span class="kv__k">SNR</span><span class="kv__v">{{ contact.snr != null ? contact.snr + " dB" : "—" }}</span></div>' +
       '      <div style="display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap">' +
       '        <button class="btn btn--primary" @click="startFetch" :disabled="teleBusy">' +
       '          <mw-icon name="refresh-cw" :size="16" :class="{ pinging: teleBusy }" />' +
       '          {{ teleBusy ? "Fetching…" : "Fetch telemetry" }}' +
-      '        </button>' +
-      '        <button v-if="tele.password != null" class="auth-reset" @click="store.forgetTelemetryPassword(contact.public_key)">' +
-      '          Password saved — forget' +
       '        </button>' +
       '      </div>' +
       '      <template v-if="teleHistory.length">' +
@@ -247,20 +284,23 @@
       '    </div>' +
       '  </div>' +
 
-      '  <mw-path-editor v-if="editingPath" :contact="contact" @close="editingPath = false" />' +
+      '  <mw-path-editor v-if="editingPath && store.features.pathEdit" :contact="contact" @close="editingPath = false" />' +
 
       '  <mw-modal v-if="confirmDelete" title="Delete contact" icon="trash-2" @close="confirmDelete = false">' +
       '    <p style="color:var(--text-1);font-size:14px;margin:0 0 4px">' +
       '      Remove <strong>{{ contact.adv_name }}</strong> from this device? Past messages are kept, but the node will be forgotten.' +
       '    </p>' +
+      '    <p v-if="deleteError" class="path-hint path-hint--err">{{ deleteError }}</p>' +
       '    <div class="modal__actions">' +
       '      <span style="flex:1"></span>' +
       '      <button class="btn btn--ghost" @click="confirmDelete = false">Cancel</button>' +
-      '      <button class="btn btn--danger" @click="doDelete"><mw-icon name="trash-2" :size="16" /> Delete</button>' +
+      '      <button class="btn btn--danger" @click="doDelete" :disabled="deleteBusy">' +
+      '        <mw-icon name="trash-2" :size="16" :class="{ pinging: deleteBusy }" /> Delete' +
+      '      </button>' +
       '    </div>' +
       '  </mw-modal>' +
 
-      '  <mw-modal v-if="telePrompt" title="Telemetry password" icon="lock" @close="telePrompt = false">' +
+      '  <mw-modal v-if="telePrompt && store.features.telemetry" title="Telemetry password" icon="lock" @close="telePrompt = false">' +
       '    <form @submit.prevent="submitTele" :class="{ shake: teleFailed && !teleBusy }" style="display:flex;flex-direction:column;gap:12px">' +
       '      <p v-if="teleFailed" class="path-hint path-hint--err" style="margin:0">' +
       '        No response — the password may be wrong, or the node is out of range. MeshCore can’t tell the two apart; try again.' +

@@ -377,6 +377,19 @@ func TestWebSocket(t *testing.T) {
 
 func TestStatic(t *testing.T) {
 	h := newHarness(t, config.Config{})
+
+	// "/" serves the embedded index.html; the SPA fallback must return the
+	// same page, whatever the build happens to contain.
+	resp, err := http.Get(h.url + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	index, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || len(index) == 0 {
+		t.Fatalf("/: got %d, %d bytes", resp.StatusCode, len(index))
+	}
+
 	for path, want := range map[string]int{
 		"/":                200,
 		"/contacts/abc":    200, // SPA route falls back to index.html
@@ -393,7 +406,7 @@ func TestStatic(t *testing.T) {
 		if resp.StatusCode != want {
 			t.Errorf("%s: got %d, want %d", path, resp.StatusCode, want)
 		}
-		if want == 200 && path != "/healthz" && !strings.Contains(string(b), "Meshwarden Dashboard") {
+		if want == 200 && path != "/healthz" && string(b) != string(index) {
 			t.Errorf("%s: expected index.html, got %q", path, b)
 		}
 	}

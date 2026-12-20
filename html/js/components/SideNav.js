@@ -1,5 +1,5 @@
 /* Left sidebar — full labeled nav on desktop, icon rail on tablet.
-   Account/logout block is pinned to the bottom. */
+   Account block is pinned to the bottom. */
 
 (function () {
   window.MW = window.MW || {};
@@ -18,6 +18,14 @@
         ],
       };
     },
+    computed: {
+      // store.account is null until the first load finishes.
+      accountContact: function () {
+        var a = this.store.account;
+        if (!a) return null;
+        return { public_key: a.public_key || "", adv_name: a.name || "Node", type: 1 };
+      },
+    },
     methods: {
       isActive: function (to) {
         return this.$route.path.startsWith(to);
@@ -33,7 +41,7 @@
       '    </div>' +
       '  </div>' +
       '  <div class="side-nav__items">' +
-      '    <router-link v-for="item in items" :key="item.to" :to="to_of(item)" custom v-slot="{ navigate }">' +
+      '    <router-link v-for="item in items" :key="item.to" :to="item.to" custom v-slot="{ navigate }">' +
       '      <button class="nav-item" :class="{ \'is-active\': isActive(item.to) }" @click="navigate">' +
       '        <mw-icon :name="item.icon" :size="21" />' +
       '        <span class="nav-item__label">{{ item.label }}</span>' +
@@ -41,20 +49,13 @@
       '    </router-link>' +
       '  </div>' +
       '  <div class="side-nav__account">' +
-      '    <mw-avatar :contact="{ public_key: store.account.public_key, adv_name: store.account.name, type: 1 }" size="sm" />' +
+      '    <mw-avatar v-if="accountContact" :contact="accountContact" size="sm" />' +
+      '    <mw-icon v-else name="circle-user-round" :size="20" />' +
       '    <div class="side-nav__account-meta">' +
-      '      <div class="side-nav__account-name">{{ store.account.name }}</div>' +
-      '      <div class="side-nav__account-sub">{{ store.account.role }}</div>' +
+      '      <div class="side-nav__account-name">{{ store.account ? store.account.name : "—" }}</div>' +
+      '      <div v-if="store.account && store.account.role" class="side-nav__account-sub">{{ store.account.role }}</div>' +
       '    </div>' +
-      '    <button class="icon-btn" title="Log out" @click="store.logout()">' +
-      '      <mw-icon name="log-out" :size="18" />' +
-      '    </button>' +
       '  </div>' +
       "</nav>",
-    computed: {},
-    // helper so template stays tidy
-    created: function () {
-      this.to_of = function (item) { return item.to; };
-    },
   };
 })();

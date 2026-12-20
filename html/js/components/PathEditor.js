@@ -147,10 +147,9 @@
       '    </div>' +
       '  </template>' +
       '  <div class="modal__actions">' +
-      '    <div class="seg seg--sm" title="Network path hash size">' +
-      '      <button v-for="n in [1, 2, 4]" :key="n" class="seg__opt" :class="{ \'is-active\': hashBytes === n }"' +
-      '        @click="store.setPathHashBytes(n)">{{ n }}B</button>' +
-      '    </div>' +
+      // Read-only: the daemon has no endpoint for changing the network hash
+      // width, and store.setPathHashBytes is not part of the store contract.
+      '    <span class="path-hint" title="Network path hash size">{{ hashBytes }}-byte hashes</span>' +
       '    <span style="flex:1"></span>' +
       '    <button class="btn btn--ghost" @click="$emit(\'close\')">Cancel</button>' +
       '    <button class="btn btn--primary" :disabled="mode === \'manual\' && !!typedError" @click="save">' +

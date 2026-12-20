@@ -13,7 +13,12 @@
       active: { type: Boolean, default: false },
     },
     data: function () {
-      return { store: MW.store };
+      return {
+        store: MW.store,
+        pingBusy: false,
+        pingMs: null,
+        pingError: "",
+      };
     },
     computed: {
       isFav: function () {
@@ -22,14 +27,21 @@
       pingable: function () {
         return this.store.canPing(this.contact);
       },
-      ping: function () {
-        return this.store.pings[this.contact.public_key] || { state: "idle", ms: null };
-      },
       online: function () {
-        return Date.now() / 1000 - this.contact.last_seen < 3600;
+        var seen = this.contact.last_seen;
+        if (seen == null) return false;
+        return Date.now() / 1000 - seen < 3600;
+      },
+      seenText: function () {
+        return this.contact.last_seen == null ? "never" : this.store.timeAgo(this.contact.last_seen);
       },
       lastMsg: function () {
         return this.store.lastMessage("contact", this.contact.public_key);
+      },
+      pingTitle: function () {
+        if (this.pingBusy) return "Pinging…";
+        if (this.pingMs != null) return this.pingMs + " ms";
+        return "Ping";
       },
     },
     methods: {
@@ -42,7 +54,28 @@
         this.$router.push("/contacts/" + this.contact.public_key + "/info");
       },
       doPing: function () {
-        if (this.ping.state !== "busy") this.store.ping(this.contact.public_key);
+        var self = this;
+        if (this.pingBusy) return;
+        this.pingBusy = true;
+        this.pingError = "";
+        this.pingMs = null;
+        Promise.resolve(this.store.ping(this.contact.public_key)).then(
+          function (res) {
+            self.pingBusy = false;
+            if (res && res.ok) {
+              self.pingMs = res.ms != null ? res.ms : null;
+              setTimeout(function () { self.pingMs = null; }, 4000);
+            } else {
+              self.pingError = (res && res.error) || "No reply from the node.";
+              setTimeout(function () { self.pingError = ""; }, 6000);
+            }
+          },
+          function (err) {
+            self.pingBusy = false;
+            self.pingError = (err && err.message) || "Ping failed.";
+            setTimeout(function () { self.pingError = ""; }, 6000);
+          }
+        );
       },
       toggleFav: function () {
         this.store.toggleFav(this.contact.public_key);
@@ -59,15 +92,16 @@
       '    <div class="contact-item__sub">' +
       '      <span class="mono">{{ contact.public_key }}</span>' +
       '      <span v-if="lastMsg" class="preview">· {{ lastMsg.text }}</span>' +
-      '      <span class="contact-item__seen">{{ store.timeAgo(contact.last_seen) }}</span>' +
+      '      <span class="contact-item__seen">{{ seenText }}</span>' +
       '    </div>' +
+      '    <div v-if="pingError" class="contact-item__sub text-danger">{{ pingError }}</div>' +
       '  </div>' +
       '  <div class="contact-item__actions" @click.stop>' +
-      '    <button v-if="pingable" class="icon-btn" :title="ping.state === \'done\' ? ping.ms + \' ms\' : \'Ping\'" @click="doPing">' +
-      '      <span v-if="ping.state === \'done\'" class="mono" style="font-size:11px;color:var(--ok)">{{ ping.ms }}ms</span>' +
-      '      <mw-icon v-else name="satellite-dish" :size="18" :class="{ pinging: ping.state === \'busy\' }" />' +
+      '    <button v-if="pingable" class="icon-btn" :title="pingTitle" @click="doPing">' +
+      '      <span v-if="pingMs != null" class="mono" style="font-size:11px;color:var(--ok)">{{ pingMs }}ms</span>' +
+      '      <mw-icon v-else name="satellite-dish" :size="18" :class="{ pinging: pingBusy }" />' +
       '    </button>' +
-      '    <button v-if="pingable" class="icon-btn" title="Settings" @click="openSettings">' +
+      '    <button v-if="pingable" class="icon-btn" title="Details" @click="openSettings">' +
       '      <mw-icon name="settings" :size="18" />' +
       '    </button>' +
       '    <button class="icon-btn" :class="{ \'is-active\': isFav }" :title="isFav ? \'Unfavorite\' : \'Favorite\'" @click="toggleFav">' +

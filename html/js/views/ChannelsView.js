@@ -1,5 +1,7 @@
 /* Channels layout — same master-detail pattern as Contacts, reusing the
-   shared ConversationView with scope="channel". */
+   shared ConversationView with scope="channel".
+   Creating and joining channels is not backed by the daemon yet, so the add
+   flow stays behind store.features.channelCreate. */
 
 (function () {
   window.MW = window.MW || {};
@@ -21,7 +23,7 @@
     computed: {
       hasPublicChannel: function () {
         return this.store.channels.some(function (c) {
-          return c.type !== "private" && c.name.toLowerCase() === "public";
+          return c.type !== "private" && (c.name || "").toLowerCase() === "public";
         });
       },
       modalTitle: function () {
@@ -56,6 +58,16 @@
         var m = this.store.lastMessage("channel", c.id);
         return m ? m.text : "No messages yet";
       },
+      iconFor: function (c) {
+        if (c.type === "private") return "lock";
+        return (c.name || "").toLowerCase() === "public" ? "globe" : "hash";
+      },
+      labelFor: function (c) {
+        var name = c.name || "";
+        if (name.toLowerCase() === "public") return "Public";
+        if (c.type === "private" || name.charAt(0) === "#") return name;
+        return "# " + name;
+      },
       makeSecret: function () {
         var bytes = new Uint8Array(16);
         window.crypto.getRandomValues(bytes);
@@ -67,10 +79,12 @@
         if (!name) { this.channelError = "Enter a channel name."; return; }
         var secret = this.makeSecret();
         var id = this.store.addPrivateChannel(name, secret);
+        var created = id ? this.store.getChannel(id) : null;
+        if (!created) { this.channelError = "The channel was not created."; return; }
         this.channelName = "";
         this.createdSecret = secret;
         this.modal = "created";
-        this.open(this.store.getChannel(id));
+        this.open(created);
       },
       joinPrivate: function () {
         this.channelError = "";
@@ -81,22 +95,26 @@
         var duplicate = this.store.channels.find(function (c) { return c.secret === secret; });
         if (duplicate) { this.channelError = "You have already joined this private channel."; return; }
         var id = this.store.addPrivateChannel(name, secret);
+        var joined = id ? this.store.getChannel(id) : null;
+        if (!joined) { this.channelError = "The channel was not joined."; return; }
         this.channelName = "";
         this.channelSecret = "";
         this.modal = "";
-        this.open(this.store.getChannel(id));
+        this.open(joined);
       },
       joinPublic: function () {
         this.channelError = "";
         var id = this.store.joinPublicChannel(this.channelName);
-        if (!id) { this.channelError = "Enter a hashtag channel name."; return; }
+        var ch = id ? this.store.getChannel(id) : null;
+        if (!ch) { this.channelError = "Enter a hashtag channel name."; return; }
         this.channelName = "";
         this.modal = "";
-        this.open(this.store.getChannel(id));
+        this.open(ch);
       },
       rejoinPublic: function () {
         var id = this.store.joinPublicChannel("Public");
-        this.open(this.store.getChannel(id));
+        var ch = id ? this.store.getChannel(id) : null;
+        if (ch) this.open(ch);
       },
       copySecret: function (secret) {
         var self = this;
@@ -109,32 +127,35 @@
     template:
       '<div class="md-layout" :class="{ \'detail-open\': $route.params.id }">' +
       '  <div class="md-list">' +
-      '    <div class="page-header" style="padding:var(--sp-3);display:flex;gap:var(--sp-2);flex-wrap:wrap">' +
+      '    <div v-if="store.features.channelCreate" class="page-header" style="padding:var(--sp-3);display:flex;gap:var(--sp-2);flex-wrap:wrap">' +
       '      <button class="btn btn--primary btn--sm" @click="startAddChannel"><mw-icon name="plus" :size="16" /> Add channel</button>' +
       '    </div>' +
-      '    <div class="list-section">Channels</div>' +
-      '    <div v-for="c in store.channels" :key="c.id" class="contact-item"' +
-      '         :class="{ \'is-active\': isActive(c) }" role="button" tabindex="0"' +
-      '         @click="open(c)" @keydown.enter="open(c)">' +
-      '      <div class="channel-icon" :class="{ \'channel-icon--private\': c.type === \'private\', \'channel-icon--public\': c.name.toLowerCase() === \'public\' && c.type !== \'private\' }">' +
-      '        <mw-icon :name="c.type === \'private\' ? \'lock\' : c.name.toLowerCase() === \'public\' ? \'globe\' : \'hash\'" :size="21" />' +
-      '      </div>' +
-      '      <div class="contact-item__meta">' +
-      '        <div class="contact-item__name-row">' +
-      '          <span class="contact-item__name">{{ c.name === "Public" ? "Public" : (c.type === "private" ? c.name : "# " + c.name) }}</span>' +
-      '          <span v-if="c.unread" class="badge badge--repeater">{{ c.unread }}</span>' +
+      '    <mw-empty v-if="!store.ready" icon="refresh-cw" title="Loading channels" subtitle="Reading the channel list from the node." />' +
+      '    <mw-empty v-else-if="!store.channels.length" icon="hash" title="No channels" subtitle="This node reports no channels yet." />' +
+      '    <template v-else>' +
+      '      <div class="list-section">Channels</div>' +
+      '      <div v-for="c in store.channels" :key="c.id" class="contact-item"' +
+      '           :class="{ \'is-active\': isActive(c) }" role="button" tabindex="0"' +
+      '           @click="open(c)" @keydown.enter="open(c)">' +
+      '        <div class="channel-icon" :class="{ \'channel-icon--private\': c.type === \'private\', \'channel-icon--public\': (c.name || \'\').toLowerCase() === \'public\' && c.type !== \'private\' }">' +
+      '          <mw-icon :name="iconFor(c)" :size="21" />' +
       '        </div>' +
-      '        <div class="contact-item__sub">' +
-      '          <span class="preview">{{ preview(c) }}</span>' +
-      '          <span class="contact-item__seen mono">slot {{ c.slot }}</span>' +
+      '        <div class="contact-item__meta">' +
+      '          <div class="contact-item__name-row">' +
+      '            <span class="contact-item__name">{{ labelFor(c) }}</span>' +
+      '          </div>' +
+      '          <div class="contact-item__sub">' +
+      '            <span class="preview">{{ preview(c) }}</span>' +
+      '            <span class="contact-item__seen mono">slot {{ c.slot }}</span>' +
+      '          </div>' +
       '        </div>' +
       '      </div>' +
-      '    </div>' +
+      '    </template>' +
       '  </div>' +
       '  <div class="md-detail">' +
       '    <router-view />' +
       '  </div>' +
-      '  <mw-modal v-if="modal" :title="modalTitle" :icon="modalIcon" @close="modal = \'\'">' +
+      '  <mw-modal v-if="modal && store.features.channelCreate" :title="modalTitle" :icon="modalIcon" @close="modal = \'\'">' +
       '    <transition name="modal-step" mode="out-in">' +
       '      <div :key="modal" class="channel-add-step">' +
       '        <template v-if="modal === \'menu\'">' +

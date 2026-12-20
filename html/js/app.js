@@ -5,6 +5,10 @@
 
   MW.injectIconSprite();
 
+  // First load + WebSocket connect. Views render a loading state until
+  // store.ready flips, so starting it before mount is fine.
+  MW.store.init();
+
   var app = Vue.createApp(MW.components.AppShell);
 
   // Globally registered shared components

@@ -1,7 +1,7 @@
 /* Service worker — precaches the app shell so the dashboard installs and
    runs fully offline. Bump CACHE when shipping asset changes. */
 
-const CACHE = "meshwarden-v12";
+const CACHE = "meshwarden-v13";
 
 const SHELL = [
   "./",
@@ -15,7 +15,8 @@ const SHELL = [
   "./vendor/leaflet/leaflet.js",
   "./vendor/leaflet/leaflet.css",
   "./js/icons.js",
-  "./js/data/mock.js",
+  "./js/api.js",
+  "./js/data/adapters.js",
   "./js/store.js",
   "./js/components/Icon.js",
   "./js/components/Avatar.js",
@@ -60,10 +61,15 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Cache-first for shell assets; network fallback. API calls (later) will
-// bypass this handler by path.
+// Cache-first for shell assets; network fallback. The API is live data: it
+// goes straight to the network and is never stored in a cache.
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin === location.origin && url.pathname.startsWith("/api/")) {
+    event.respondWith(fetch(event.request, { cache: "no-store" }));
+    return;
+  }
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then(
       (hit) =>

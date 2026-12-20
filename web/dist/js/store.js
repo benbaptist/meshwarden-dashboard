@@ -1,0 +1,701 @@
+/* Reactive store — single source of truth for UI state.
+
+   Data comes from MW.api (REST) and MW.adapters (view models); live updates
+   arrive over the WebSocket that MW.api.connect() keeps open. Nothing here
+   invents data: features the daemon cannot back yet stay in `features` as
+   false and their actions are no-ops. */
+
+(function () {
+  window.MW = window.MW || {};
+  var reactive = Vue.reactive;
+
+  var CONTACT_TYPE = {
+    1: { key: "companion", label: "Companion", icon: "message-circle", color: "#60a5fa" },
+    2: { key: "repeater",  label: "Repeater",  icon: "radio-tower",    color: "#2dd4bf" },
+    3: { key: "room",      label: "Room Server", icon: "server",       color: "#a78bfa" },
+    4: { key: "sensor",    label: "Sensor",    icon: "thermometer",    color: "#fbbf24" },
+  };
+
+  // Message-ish events: refetch the thread they belong to.
+  var MESSAGE_EVENTS = { contact_msg_recv: 1, channel_msg_recv: 1, ack: 1, msg_sent: 1 };
+  // Contact-list events: the list changed under us, so reload it (debounced).
+  var CONTACT_EVENTS = { new_contact: 1, contact_deleted: 1, contacts: 1 };
+
+  // Module-local state. Not reactive and not part of the store surface.
+  var initPromise = null;
+  var wsHandle = null;
+  var wsOpenedOnce = false;
+  var localSeq = 0;
+  var contactsTimer = null;
+
+  /* ---------- small helpers ---------- */
+
+  function text(v) { return v == null ? "" : String(v); }
+
+  // Errors reach the UI as plain strings; raw Error objects and API bodies
+  // never leave this file.
+  function errText(e, fallback) {
+    if (typeof e === "string" && e) return e;
+    if (e && e.message) return String(e.message);
+    if (e && e.error) return String(e.error);
+    return fallback || "Something went wrong";
+  }
+
+  // Device commands answer HTTP 200 with {ok:false,error} on refusal.
+  function unwrap(res, fallback) {
+    if (res && res.ok === false) return { ok: false, error: errText(res.error, fallback) };
+    return { ok: true };
+  }
+
+  function samePeer(a, b) {
+    return text(a).toLowerCase() === text(b).toLowerCase();
+  }
+
+  function isEvent(map, type) {
+    return Object.prototype.hasOwnProperty.call(map, type);
+  }
+
+  var store = reactive({
+    /* ---------- data ---------- */
+
+    account: null,        // {name, public_key, role} once /status answers
+    contacts: [],
+    channels: [],
+    messages: [],
+    health: null,         // {daemon, device, version, daemonTarget}
+    contactsTotal: 0,
+
+    /* ---------- lifecycle ---------- */
+
+    ready: false,         // false until the first load settles
+    loading: false,
+    error: null,          // string | null
+    errorCode: null,      // API error code (e.g. "Unauthenticated"), for the UI
+    connection: { daemon: false, device: false, ws: false },
+
+    // "scope:peer" -> {loading, error, loaded}
+    threads: {},
+
+    /* ---------- ui ---------- */
+
+    theme: localStorage.getItem("mw-theme") || "dark",
+    favorites: new Set(),
+    pings: {},            // public_key -> { state: 'idle'|'busy'|'done', ms: number|null }
+    roomAuth: {},         // unbacked; kept so views compile
+    telemetry: {},        // unbacked; kept so views compile
+
+    // MeshCore networks use 1-, 2-, or 4-byte pubkey hashes in paths.
+    pathHashBytes: 1,
+
+    // Features the daemon can back today. Everything else is hidden, not faked.
+    features: {
+      telemetry: false,
+      pathEdit: false,
+      addContact: false,
+      roomAuth: false,
+      channelCreate: false,
+      manage: false,
+    },
+
+    /* ---------- helpers ---------- */
+
+    contactType: function (contact) {
+      return CONTACT_TYPE[contact && contact.type] || CONTACT_TYPE[1];
+    },
+
+    getContact: function (publicKey) {
+      var key = text(publicKey);
+      if (!key) return null;
+      var exact = this.contacts.find(function (c) { return c.public_key === key; });
+      if (exact) return exact;
+      var low = key.toLowerCase();
+      return this.contacts.find(function (c) {
+        return text(c.public_key).toLowerCase() === low;
+      }) || null;
+    },
+
+    getChannel: function (id) {
+      var key = text(id);
+      return this.channels.find(function (c) { return c.id === key; }) || null;
+    },
+
+    isFav: function (publicKey) {
+      return this.favorites.has(publicKey);
+    },
+
+    toggleFav: function (publicKey) {
+      if (this.favorites.has(publicKey)) this.favorites.delete(publicKey);
+      else this.favorites.add(publicKey);
+    },
+
+    canPing: function (contact) {
+      return !!contact && (contact.type === 2 || contact.type === 3);
+    },
+
+    /* ---------- paths ---------- */
+
+    setPathHashBytes: function (n) {
+      this.pathHashBytes = n;
+    },
+
+    // Hash a contact contributes when used as a path hop.
+    hopHash: function (publicKey) {
+      return text(publicKey).slice(0, this.pathHashBytes * 2);
+    },
+
+    // Resolve a hop hash to a known contact (prefix match, any hash width).
+    resolveHop: function (hash) {
+      var h = text(hash).toLowerCase();
+      if (!h) return null;
+      return this.contacts.find(function (c) {
+        return text(c.public_key).toLowerCase().indexOf(h) === 0;
+      }) || null;
+    },
+
+    pathLabel: function (contact) {
+      var p = contact && contact.path;
+      if (!p || p.mode === "direct" || (p.mode === "manual" && !p.hops.length)) return "Direct";
+      if (p.mode === "flood") return "Flood";
+      return p.hops.length + (p.hops.length === 1 ? " hop" : " hops");
+    },
+
+    /* ---------- lifecycle ---------- */
+
+    // First load + WebSocket connect. Called once from app.js.
+    init: function () {
+      var self = this;
+      if (initPromise) return initPromise;
+      this.loading = true;
+      this.error = null;
+      this.errorCode = null;
+      initPromise = this.loadCore().then(function () {
+        self.ready = true;
+        self.connect();
+        return { ok: !self.error, error: self.error };
+      });
+      return initPromise;
+    },
+
+    // Reload status/contacts/channels and clear the error.
+    refresh: function () {
+      var self = this;
+      this.loading = true;
+      this.error = null;
+      this.errorCode = null;
+      return this.loadCore().then(function () {
+        self.ready = true;
+        return { ok: !self.error, error: self.error };
+      });
+    },
+
+    // The four parallel reads behind init() and refresh(). Never rejects: the
+    // first failure becomes `error`, everything that did answer still lands.
+    loadCore: function () {
+      var self = this;
+      var firstError = null;
+      var firstCode = null;
+
+      function failed(e, fallback) {
+        if (!firstError) {
+          firstError = errText(e, fallback);
+          firstCode = (e && e.code) ? String(e.code) : null;
+        }
+      }
+
+      var health = MW.api.health().then(function (h) {
+        var s = MW.adapters.adaptStatus(h) || {};
+        self.health = s;
+        self.connection.daemon = !!s.daemon;
+        self.connection.device = !!s.device;
+      }, function (e) { failed(e, "Could not read the dashboard health"); });
+
+      var status = MW.api.status().then(function (st) {
+        st = st || {};
+        self.account = {
+          name: text(st.deviceName) || "Node",
+          public_key: text(st.publicKey),
+          role: text(st.role) || "Companion",
+        };
+        if (st.deviceConnected != null) self.connection.device = !!st.deviceConnected;
+      }, function (e) { failed(e, "Could not read the node status"); });
+
+      var contacts = this.reloadContacts().then(function (r) {
+        if (!r.ok) failed(r.error, "Could not load contacts");
+      });
+
+      var channels = MW.api.channels().then(function (r) {
+        self.channels = MW.adapters.adaptChannelsResponse(r) || [];
+        return self.loadChannelPreviews();
+      }, function (e) { failed(e, "Could not load channels"); });
+
+      return Promise.all([health, status, contacts, channels]).then(function () {
+        self.loading = false;
+        self.error = firstError;
+        self.errorCode = firstCode;
+        return { ok: !firstError, error: firstError };
+      });
+    },
+
+    // Latest row per channel so the channel list shows a preview before a
+    // thread is opened. Failures are ignored: the preview is optional.
+    loadChannelPreviews: function () {
+      var self = this;
+      var list = this.channels || [];
+      return Promise.all(list.map(function (c) {
+        return MW.api.messages({ channelIdx: c.slot, limit: 1 }).then(function (r) {
+          var rows = MW.adapters.adaptMessagesResponse(r, self.channels) || [];
+          if (rows.length) self.mergeMessages("channel", c.id, rows);
+        }, function () {});
+      }));
+    },
+
+    reloadContacts: function () {
+      var self = this;
+      return MW.api.contacts({ limit: 1000 }).then(function (r) {
+        var res = MW.adapters.adaptContactsResponse(r) || {};
+        self.contacts = res.contacts || [];
+        self.contactsTotal = res.total || self.contacts.length;
+        // Drop favourites whose contact is gone.
+        var kept = new Set();
+        self.contacts.forEach(function (c) {
+          if (self.favorites.has(c.public_key)) kept.add(c.public_key);
+        });
+        self.favorites = kept;
+        return { ok: true };
+      }, function (e) {
+        return { ok: false, error: errText(e, "Could not load contacts") };
+      });
+    },
+
+    /* ---------- websocket ---------- */
+
+    connect: function () {
+      var self = this;
+      if (wsHandle) return;
+      wsHandle = MW.api.connect({
+        onStatus: function (s) { self.onStatus(s); },
+        onEvent: function (e) { self.onEvent(e); },
+        onOpen: function () {
+          self.connection.ws = true;
+          if (wsOpenedOnce) {
+            // Events were lost while the socket was down: catch up.
+            self.refresh();
+            self.refreshThreads();
+          }
+          wsOpenedOnce = true;
+        },
+        onClose: function () { self.connection.ws = false; },
+      });
+    },
+
+    onStatus: function (s) {
+      var st = (s && s.status) ? s.status : (s || {});
+      var wasDaemon = this.connection.daemon;
+      this.connection.daemon = !!st.daemon;
+      this.connection.device = !!st.device;
+      this.connection.ws = true;
+      if (!wasDaemon && this.connection.daemon) this.refresh();
+    },
+
+    onEvent: function (e) {
+      if (!e || typeof e !== "object") return;
+      var type = text(e.type || (e.event && e.event.type));
+      if (!type) return;
+
+      if (isEvent(MESSAGE_EVENTS, type)) {
+        var payload = e.payloadJson || e.payload || {};
+        this.refreshEventThreads(type, payload);
+        return;
+      }
+      if (isEvent(CONTACT_EVENTS, type)) this.scheduleContactsRefresh();
+      // Anything else is ignored.
+    },
+
+    // Refetch the thread(s) a message-ish event belongs to. When the payload
+    // does not name a peer, every open thread is refetched — low volume, and
+    // correctness beats guessing.
+    refreshEventThreads: function (type, payload) {
+      var targets = [];
+      var channelPeer = this.channelIdFor(payload);
+      if (channelPeer) {
+        targets.push({ scope: "channel", peer: channelPeer });
+      } else {
+        var peer = text(payload.publicKey || payload.peer || payload.destination);
+        if (peer) targets.push({ scope: "contact", peer: peer });
+      }
+      if (!targets.length) targets = this.activeThreads();
+      for (var i = 0; i < targets.length; i++) {
+        this.loadThread(targets[i].scope, targets[i].peer);
+      }
+    },
+
+    channelIdFor: function (payload) {
+      if (!payload) return null;
+      if (payload.channelIdx != null) {
+        var idx = Number(payload.channelIdx);
+        var bySlot = this.channels.find(function (c) { return c.slot === idx; });
+        return bySlot ? bySlot.id : "ch-slot-" + idx;
+      }
+      if (payload.channelId != null && Number(payload.channelId) !== 0) {
+        return "ch-" + payload.channelId;
+      }
+      return null;
+    },
+
+    // Every thread anyone has asked for, one entry per thread object.
+    activeThreads: function () {
+      var seen = [];
+      var out = [];
+      var keys = Object.keys(this.threads);
+      for (var i = 0; i < keys.length; i++) {
+        var t = this.threads[keys[i]];
+        if (!t || seen.indexOf(t) !== -1) continue;
+        seen.push(t);
+        var key = keys[i];
+        var cut = key.indexOf(":");
+        if (cut < 0) continue;
+        out.push({ scope: key.slice(0, cut), peer: key.slice(cut + 1) });
+      }
+      return out;
+    },
+
+    refreshThreads: function () {
+      var targets = this.activeThreads();
+      for (var i = 0; i < targets.length; i++) {
+        this.loadThread(targets[i].scope, targets[i].peer);
+      }
+    },
+
+    scheduleContactsRefresh: function () {
+      var self = this;
+      if (contactsTimer) return;
+      contactsTimer = setTimeout(function () {
+        contactsTimer = null;
+        self.reloadContacts();
+      }, 500);
+    },
+
+    /* ---------- threads ---------- */
+
+    // Contacts are matched case-insensitively (adapters lowercase message
+    // peers) and resolved back to the stored public key.
+    canonicalPeer: function (scope, peer) {
+      var p = text(peer);
+      if (scope !== "contact") return p;
+      var c = this.getContact(p);
+      return c ? text(c.public_key) : p;
+    },
+
+    threadKey: function (scope, peer) {
+      return scope + ":" + this.canonicalPeer(scope, peer);
+    },
+
+    // Fetch one thread's messages and merge them into store.messages.
+    loadThread: function (scope, peer) {
+      var self = this;
+      scope = scope === "channel" ? "channel" : "contact";
+      var rawPeer = text(peer);
+      var canonical = this.canonicalPeer(scope, rawPeer);
+      var key = scope + ":" + canonical;
+
+      var t = this.threads[key];
+      if (!t) {
+        t = { loading: false, error: null, loaded: false };
+        this.threads[key] = t;
+      }
+      // Alias under the raw peer so a view keying by the route param finds it.
+      var rawKey = scope + ":" + rawPeer;
+      if (rawKey !== key && !this.threads[rawKey]) this.threads[rawKey] = t;
+
+      var params;
+      if (scope === "channel") {
+        var ch = this.getChannel(canonical);
+        if (!ch) {
+          t.loading = false;
+          t.error = "Unknown channel";
+          return Promise.resolve({ ok: false, error: t.error });
+        }
+        params = { channelIdx: ch.slot, limit: 200 };
+      } else {
+        if (!canonical) {
+          t.loading = false;
+          t.error = "No contact selected";
+          return Promise.resolve({ ok: false, error: t.error });
+        }
+        params = { peer: canonical, limit: 200 };
+      }
+
+      t.loading = true;
+      t.error = null;
+
+      return MW.api.messages(params).then(function (r) {
+        var incoming = MW.adapters.adaptMessagesResponse(r, self.channels) || [];
+        self.mergeMessages(scope, canonical, incoming);
+        t.loading = false;
+        t.loaded = true;
+        t.error = null;
+        return { ok: true };
+      }, function (e) {
+        t.loading = false;
+        t.error = errText(e, "Could not load messages");
+        return { ok: false, error: t.error };
+      });
+    },
+
+    // Merge a thread's server rows into store.messages, deduping by id, and
+    // retire optimistic rows the server has now confirmed.
+    mergeMessages: function (scope, peer, incoming) {
+      var list = this.messages;
+      var byId = {};
+      var i;
+      for (i = 0; i < list.length; i++) {
+        if (list[i] && list[i].id != null) byId[list[i].id] = i;
+      }
+
+      for (i = 0; i < incoming.length; i++) {
+        var m = incoming[i];
+        if (!m) continue;
+        if (m.id != null && byId[m.id] !== undefined) {
+          list[byId[m.id]] = m; // server copy wins
+        } else {
+          list.push(m);
+          if (m.id != null) byId[m.id] = list.length - 1;
+        }
+      }
+
+      for (var j = list.length - 1; j >= 0; j--) {
+        var row = list[j];
+        if (!row || !row.local) continue;
+        if (row.scope !== scope || !samePeer(row.peer, peer)) continue;
+        var confirmed = incoming.some(function (m) {
+          return m && m.dir === row.dir && m.text === row.text;
+        });
+        if (confirmed) list.splice(j, 1);
+      }
+    },
+
+    removeRow: function (row) {
+      var i = this.messages.indexOf(row);
+      if (i !== -1) this.messages.splice(i, 1);
+    },
+
+    messagesFor: function (scope, peer) {
+      return this.messages
+        .filter(function (m) { return m.scope === scope && samePeer(m.peer, peer); })
+        .sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
+    },
+
+    lastMessage: function (scope, peer) {
+      var list = this.messagesFor(scope, peer);
+      return list.length ? list[list.length - 1] : null;
+    },
+
+    markChannelRead: function (id) {
+      var c = this.getChannel(id);
+      if (c) c.unread = 0;
+    },
+
+    /* ---------- actions ---------- */
+
+    // Optimistic send, then reconcile the thread from the server.
+    sendMessage: function (scope, peer, body) {
+      var self = this;
+      scope = scope === "channel" ? "channel" : "contact";
+      var msg = text(body);
+      if (!msg.trim()) return Promise.resolve({ ok: false, error: "Nothing to send" });
+
+      var canonical = this.canonicalPeer(scope, peer);
+      var channel = scope === "channel" ? this.getChannel(canonical) : null;
+      if (scope === "channel" && !channel) {
+        return Promise.resolve({ ok: false, error: "Unknown channel" });
+      }
+      if (scope === "contact" && !canonical) {
+        return Promise.resolve({ ok: false, error: "No contact selected" });
+      }
+
+      var key = "local-" + (++localSeq);
+      var row = {
+        id: key,
+        key: key,
+        local: true,
+        pending: true,
+        scope: scope,
+        peer: canonical,
+        dir: "out",
+        text: msg,
+        ts: Math.floor(Date.now() / 1000),
+        channel_idx: channel ? channel.slot : null,
+        channel_id: channel ? channel.id : null,
+        acked: false,
+        snr: null,
+        sender: null,
+      };
+      this.messages.push(row);
+      if (channel) channel.unread = 0;
+
+      var req = scope === "channel"
+        ? MW.api.sendChannelMessage(channel.slot, msg)
+        : MW.api.sendMessage(canonical, msg);
+
+      return req.then(function (res) {
+        if (res && res.ok === false) {
+          self.removeRow(row);
+          return { ok: false, error: errText(res.error, "The device did not accept the message") };
+        }
+        row.pending = false; // accepted; the server copy replaces it on merge
+        return self.loadThread(scope, canonical).then(function () { return { ok: true }; });
+      }, function (e) {
+        self.removeRow(row);
+        return { ok: false, error: errText(e, "Could not send the message") };
+      });
+    },
+
+    ping: function (publicKey) {
+      var self = this;
+      var key = text(publicKey);
+      if (!key) return Promise.resolve({ ok: false, error: "No contact selected" });
+      if (this.pings[key] && this.pings[key].state === "busy") {
+        return Promise.resolve({ ok: false, error: "A ping is already running" });
+      }
+      this.pings[key] = { state: "busy", ms: null };
+
+      return MW.api.ping(key, this.pathHashBytes).then(function (res) {
+        if (res && res.ok === false) {
+          self.pings[key] = { state: "idle", ms: null };
+          return { ok: false, error: errText(res.error, "Ping failed") };
+        }
+        var ms = res && res.elapsedMs != null ? res.elapsedMs
+          : (res && res.elapsed_ms != null ? res.elapsed_ms : null);
+        self.pings[key] = { state: "done", ms: ms };
+        setTimeout(function () {
+          var p = self.pings[key];
+          if (p && p.state === "done") self.pings[key] = { state: "idle", ms: null };
+        }, 4000);
+        return { ok: true, ms: ms };
+      }, function (e) {
+        self.pings[key] = { state: "idle", ms: null };
+        return { ok: false, error: errText(e, "Ping failed") };
+      });
+    },
+
+    advertise: function (mode) {
+      return MW.api.advert(mode === "flood").then(function (res) {
+        return unwrap(res, "The device refused the advert");
+      }, function (e) {
+        return { ok: false, error: errText(e, "Could not send the advert") };
+      });
+    },
+
+    removeContact: function (publicKey) {
+      var self = this;
+      var key = text(publicKey);
+      if (!key) return Promise.resolve({ ok: false, error: "No contact selected" });
+      return MW.api.removeContact(key).then(function (res) {
+        var r = unwrap(res, "The device refused to remove the contact");
+        if (!r.ok) return r;
+        // The daemon archives contacts rather than erasing them, so let the
+        // list say what is left instead of assuming it is gone.
+        self.favorites.delete(key);
+        delete self.pings[key];
+        delete self.roomAuth[key];
+        delete self.telemetry[key];
+        return self.reloadContacts().then(function () { return r; });
+      }, function (e) {
+        return { ok: false, error: errText(e, "Could not remove the contact") };
+      });
+    },
+
+    syncContacts: function () {
+      var self = this;
+      return MW.api.syncContacts().then(function (res) {
+        var r = unwrap(res, "The device refused to sync contacts");
+        if (!r.ok) return r;
+        return self.reloadContacts().then(function () { return r; });
+      }, function (e) {
+        return { ok: false, error: errText(e, "Could not sync contacts") };
+      });
+    },
+
+    setTheme: function (theme) {
+      this.theme = theme;
+      localStorage.setItem("mw-theme", theme);
+      document.documentElement.dataset.theme = theme;
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", theme === "dark" ? "#0a0e17" : "#eef1f8");
+    },
+
+    logout: function () {
+      // No session to end yet; the token lives in Settings.
+      MW.router.push("/settings");
+    },
+
+    /* ---------- unbacked features: stubs so views still compile ---------- */
+
+    telemetryFor: function () {
+      return { password: null, history: [] };
+    },
+
+    lastTelemetry: function () {
+      return null;
+    },
+
+    fetchTelemetry: function (publicKey, password, remember, done) {
+      if (typeof done === "function") done(false);
+      return Promise.resolve(false);
+    },
+
+    forgetTelemetryPassword: function () {
+      return false;
+    },
+
+    isRoomAuthed: function () {
+      return false;
+    },
+
+    authRoom: function () {
+      return false;
+    },
+
+    setPath: function () {
+      return false;
+    },
+
+    addContact: function () {
+      return null;
+    },
+
+    addPrivateChannel: function () {
+      return null;
+    },
+
+    joinPublicChannel: function () {
+      return null;
+    },
+  });
+
+  /* ---------- time helpers shared across views ---------- */
+
+  store.timeAgo = function (ts) {
+    var s = Math.max(1, Math.floor(Date.now() / 1000) - ts);
+    if (s < 60) return "now";
+    if (s < 3600) return Math.floor(s / 60) + "m";
+    if (s < 86400) return Math.floor(s / 3600) + "h";
+    return Math.floor(s / 86400) + "d";
+  };
+
+  store.timeOfDay = function (ts) {
+    return new Date(ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  };
+
+  store.dayLabel = function (ts) {
+    var d = new Date(ts * 1000), today = new Date();
+    var sameDay = d.toDateString() === today.toDateString();
+    if (sameDay) return "Today";
+    var y = new Date(today); y.setDate(y.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return "Yesterday";
+    return d.toLocaleDateString([], { month: "short", day: "numeric" });
+  };
+
+  MW.store = store;
+  document.documentElement.dataset.theme = store.theme;
+})();

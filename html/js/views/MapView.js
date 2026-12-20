@@ -96,7 +96,7 @@
 
       popupHtml: function (contact) {
         var t = this.store.contactType(contact);
-        var seen = this.store.timeAgo(contact.last_seen);
+        var seen = contact.last_seen == null ? null : this.store.timeAgo(contact.last_seen);
         return (
           '<div class="map-popup">' +
           '  <div class="map-popup__head">' +
@@ -107,7 +107,7 @@
           "    </div>" +
           "  </div>" +
           '  <div class="map-popup__meta">' +
-          "    <span>" + icon("history", 13) + " Seen " + esc(seen === "now" ? "just now" : seen + " ago") + "</span>" +
+          "    <span>" + icon("history", 13) + " " + esc(seen === null ? "Never heard" : "Seen " + (seen === "now" ? "just now" : seen + " ago")) + "</span>" +
           "    <span>" + icon("waypoints", 13) + " " + esc(this.store.pathLabel(contact)) + "</span>" +
           "  </div>" +
           '  <a class="map-popup__open" href="#/contacts/' + encodeURIComponent(contact.public_key) + '/info">' +
@@ -211,7 +211,8 @@
       '  <button class="map-view__fit" type="button" title="Fit map to nodes" aria-label="Fit map to nodes" @click="fitToNodes(true)">' +
       '    <mw-icon name="crosshair" :size="18" />' +
       "  </button>" +
-      '  <div v-if="!located.length" class="map-view__hint">No nodes report a position yet</div>' +
+      '  <div v-if="!store.ready" class="map-view__hint">Loading nodes…</div>' +
+      '  <div v-else-if="!located.length" class="map-view__hint">No nodes report a position yet</div>' +
       "</div>",
   };
 })();
