@@ -45,8 +45,8 @@
       '    <div class="side-nav__logo"><mw-icon name="radio-tower" :size="20" /></div>' +
       '    <div class="side-nav__brand-meta">' +
       '      <div class="side-nav__title">MeshWarden</div>' +
-      '      <div class="side-nav__subtitle" v-if="versions.daemon">daemon {{ versions.daemon }}</div>' +
-      '      <div class="side-nav__subtitle" v-if="versions.dashboard">dashboard {{ versions.dashboard }}</div>' +
+      '      <div class="side-nav__subtitle side-nav__subtitle--version" v-if="versions.daemon">daemon {{ versions.daemon }}</div>' +
+      '      <div class="side-nav__subtitle side-nav__subtitle--version" v-if="versions.dashboard">dashboard {{ versions.dashboard }}</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="side-nav__items">' +

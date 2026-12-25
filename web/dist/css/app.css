@@ -70,6 +70,12 @@
   letter-spacing: 0.12em;
 }
 
+/* Version lines keep their real casing (git hashes are lowercase). */
+.side-nav__subtitle--version {
+  text-transform: none;
+  letter-spacing: 0.04em;
+}
+
 .side-nav__items {
   display: flex;
   flex-direction: column;
