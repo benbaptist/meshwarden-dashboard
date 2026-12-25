@@ -101,6 +101,7 @@
     channels: [],
     messages: [],
     health: null,         // {daemon, device, version, daemonTarget}
+    daemonVersion: "",    // from /status: the meshcored build
     contactsTotal: 0,
 
     // Device configuration readouts for Settings (raw library JSON).
@@ -264,6 +265,7 @@
           role: text(st.role) || "Companion",
         };
         if (st.deviceConnected != null) self.connection.device = !!st.deviceConnected;
+        self.daemonVersion = text(st.daemonVersion);
       }, function (e) { failed(e, "Could not read the node status"); });
 
       var contacts = this.reloadContacts().then(function (r) {

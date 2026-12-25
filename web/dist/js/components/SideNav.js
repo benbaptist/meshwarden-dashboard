@@ -25,6 +25,14 @@
         if (!a) return null;
         return { public_key: a.public_key || "", adv_name: a.name || "Node", type: 1 };
       },
+      // Builds of the two halves: daemon from /status, dashboard from /health.
+      versions: function () {
+        var h = this.store.health || {};
+        return {
+          daemon: this.store.daemonVersion || "",
+          dashboard: h.version || "",
+        };
+      },
     },
     methods: {
       isActive: function (to) {
@@ -37,7 +45,8 @@
       '    <div class="side-nav__logo"><mw-icon name="radio-tower" :size="20" /></div>' +
       '    <div class="side-nav__brand-meta">' +
       '      <div class="side-nav__title">MeshWarden</div>' +
-      '      <div class="side-nav__subtitle">Node Dashboard</div>' +
+      '      <div class="side-nav__subtitle" v-if="versions.daemon">daemon {{ versions.daemon }}</div>' +
+      '      <div class="side-nav__subtitle" v-if="versions.dashboard">dashboard {{ versions.dashboard }}</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="side-nav__items">' +
