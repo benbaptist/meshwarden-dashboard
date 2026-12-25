@@ -1335,16 +1335,25 @@
   flex: none;
 }
 
-.convo__input {
+.convo__field {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.convo__input {
+  display: block;
+  width: 100%;
   resize: none;
+  min-height: 44px;
   max-height: 120px;
   padding: 11px var(--sp-4);
   border-radius: var(--r-xl);
   border: 1px solid var(--border);
   background: var(--bg-1);
   color: var(--text-0);
-  line-height: 1.35;
+  line-height: 20px;
 }
 
 .convo__input:focus {

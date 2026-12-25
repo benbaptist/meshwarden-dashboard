@@ -178,8 +178,8 @@
       '    </template>' +
       '  </div>' +
       '  <div class="convo__composer">' +
-      '    <div style="flex:1;min-width:0">' +
-      '      <textarea class="convo__input" style="width:100%" rows="1" v-model="draft" placeholder="Message…"' +
+      '    <div class="convo__field">' +
+      '      <textarea class="convo__input" rows="1" v-model="draft" placeholder="Message…"' +
       '        :disabled="sending" @keydown.enter.exact.prevent="send"></textarea>' +
       '      <p v-if="sendError" class="path-hint path-hint--err" style="margin-top:6px">{{ sendError }}</p>' +
       '    </div>' +
