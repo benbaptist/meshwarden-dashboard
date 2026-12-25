@@ -41,7 +41,7 @@
       '      <div v-if="store.error" class="card" style="margin:var(--sp-3);border-color:var(--danger)">' +
       '        <div style="display:flex;gap:var(--sp-3);align-items:center;flex-wrap:wrap">' +
       '          <mw-icon name="info" :size="18" style="color:var(--danger);flex:none" />' +
-      '          <span style="flex:1;min-width:180px;font-size:13.5px;color:var(--text-0)">{{ store.error }}</span>' +
+      '          <span style="flex:1;min-width:180px;font-size:14px;color:var(--text-0)">{{ store.error }}</span>' +
       '          <router-link v-if="authError" to="/settings" custom v-slot="{ navigate }">' +
       '            <button class="btn btn--primary btn--sm" @click="navigate"><mw-icon name="key-round" :size="14" /> Settings</button>' +
       '          </router-link>' +
@@ -53,7 +53,7 @@
       '      <div v-else-if="connectionDown" class="card" style="margin:var(--sp-3);border-color:var(--amber)">' +
       '        <div style="display:flex;gap:var(--sp-3);align-items:center;flex-wrap:wrap">' +
       '          <mw-icon name="radio-tower" :size="18" style="color:var(--amber);flex:none" />' +
-      '          <span style="flex:1;min-width:180px;font-size:13.5px;color:var(--text-0)">{{ connectionText }}</span>' +
+      '          <span style="flex:1;min-width:180px;font-size:14px;color:var(--text-0)">{{ connectionText }}</span>' +
       '        </div>' +
       '      </div>' +
       '      <router-view />' +

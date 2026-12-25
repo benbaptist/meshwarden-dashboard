@@ -93,6 +93,16 @@ routing. During development, set `MESHWARDEN_DASHBOARD_WEB_DIR=html` to serve
 the source directory from disk instead of the embedded copy, so edits show up
 on reload without a rebuild.
 
+## UI sizing
+
+No shrinkflation. Text sizes come from the scale in `html/css/tokens.css`
+(`--fs-xs` 13px, `--fs-sm` 14px, `--fs-md` 15px, `--fs-lg` 17px, `--fs-xl`
+20px) and 13px is the floor: nothing readable goes below it, no exceptions for
+chips, timestamps, credits or "it fits better smaller". If something does not
+fit, wrap it, restructure it or let it scroll. Do not add raw `font-size`
+values in px; use a token. `.mono` inherits the size of its context instead of
+shrinking it.
+
 ## Development
 
 The gRPC definition lives in the shared `meshwarden-protos` repo, included as

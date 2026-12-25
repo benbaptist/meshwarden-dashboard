@@ -8,6 +8,16 @@
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
     "Liberation Mono", monospace;
 
+  /* Type scale. 13px is the floor: no readable text goes below it.
+     No shrinkflation. If something does not fit, wrap it, restructure it or
+     let it scroll; do not drop the font size. Sizes here are constraints the
+     owner set, not defaults to re-derive. */
+  --fs-xs: 13px; /* meta, chips, timestamps, uppercase section labels */
+  --fs-sm: 14px; /* secondary text: list sub rows, hints, small buttons */
+  --fs-md: 15px; /* body, list item names, nav labels */
+  --fs-lg: 17px; /* brand title, top bar titles */
+  --fs-xl: 20px; /* detail headings */
+
   /* Spacing scale */
   --sp-1: 4px;
   --sp-2: 8px;

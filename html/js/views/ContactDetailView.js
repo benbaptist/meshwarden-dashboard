@@ -305,7 +305,7 @@
       '      <p v-if="teleFailed" class="path-hint path-hint--err" style="margin:0">' +
       '        No response — the password may be wrong, or the node is out of range. MeshCore can’t tell the two apart; try again.' +
       '      </p>' +
-      '      <p v-else style="color:var(--text-1);font-size:13.5px;margin:0">' +
+      '      <p v-else style="color:var(--text-1);font-size:14px;margin:0">' +
       '        {{ contact.adv_name }} may require a password for telemetry. Many nodes allow guest access with a blank password.' +
       '      </p>' +
       '      <div>' +
