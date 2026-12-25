@@ -1,7 +1,7 @@
 /* Service worker — precaches the app shell so the dashboard installs and
    runs fully offline. Bump CACHE when shipping asset changes. */
 
-const CACHE = "meshwarden-v25";
+const CACHE = "meshwarden-v33";
 
 const SHELL = [
   "./",
@@ -35,7 +35,7 @@ const SHELL = [
   "./js/views/ContactHome.js",
   "./js/views/ContactDetailView.js",
   "./js/views/RoomAuthView.js",
-  "./js/views/ManageView.js",
+  "./js/views/AdminView.js",
   "./js/views/ChannelsView.js",
   "./js/views/SettingsView.js",
   "./js/router.js",

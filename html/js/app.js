@@ -25,7 +25,7 @@
   app.component("mw-path-editor", MW.components.PathEditor);
   app.component("mw-contact-detail", MW.views.ContactDetailView);
   app.component("mw-room-auth", MW.views.RoomAuthView);
-  app.component("mw-manage", MW.views.ManageView);
+  app.component("mw-admin", MW.views.AdminView);
 
   app.use(MW.router);
   app.mount("#app");

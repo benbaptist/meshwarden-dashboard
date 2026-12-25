@@ -217,8 +217,8 @@
       '        <mw-icon name="satellite-dish" :size="19" :class="{ pinging: pingBusy }" />' +
       '        <span>{{ pingBusy ? "Pinging…" : pingMs != null ? pingMs + " ms" : "Ping" }}</span>' +
       '      </button>' +
-      '      <button v-if="manageable" class="action-btn" @click="$router.push(\'/contacts/\' + contact.public_key + \'/manage\')">' +
-      '        <mw-icon name="sliders-horizontal" :size="19" /><span>Manage</span>' +
+      '      <button v-if="manageable" class="action-btn" @click="$router.push(\'/contacts/\' + contact.public_key + \'/admin\')">' +
+      '        <mw-icon name="sliders-horizontal" :size="19" /><span>Admin</span>' +
       '      </button>' +
       '      <button v-if="hasLocation" class="action-btn" @click="$router.push({ path: \'/map\', query: { focus: contact.public_key } })">' +
       '        <mw-icon name="map" :size="19" /><span>Map</span>' +

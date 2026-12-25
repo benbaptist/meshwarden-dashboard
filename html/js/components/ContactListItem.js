@@ -64,7 +64,12 @@
         this.$router.push("/contacts/" + c.public_key);
       },
       openSettings: function () {
-        this.$router.push("/contacts/" + this.contact.public_key + "/info");
+        // Repeaters and room servers open their admin pane; the info page is
+        // reachable from there. Chat contacts have no admin, so they fall back
+        // to info.
+        var c = this.contact;
+        var admin = c.type === 2 || c.type === 3;
+        this.$router.push("/contacts/" + c.public_key + (admin ? "/admin" : "/info"));
       },
       doPing: function () {
         var self = this;
@@ -114,7 +119,7 @@
       '    <button v-if="pingable" class="icon-btn" :title="pingTitle" @click="doPing">' +
       '      <mw-icon name="satellite-dish" :size="18" :class="{ pinging: pingBusy }" />' +
       '    </button>' +
-      '    <button v-if="pingable" class="icon-btn" title="Details" @click="openSettings">' +
+      '    <button v-if="pingable" class="icon-btn" title="Admin" @click="openSettings">' +
       '      <mw-icon name="settings" :size="18" />' +
       '    </button>' +
       '    <button class="icon-btn" :class="{ \'is-active\': isFav }" :title="isFav ? \'Unfavorite\' : \'Favorite\'" @click="toggleFav">' +

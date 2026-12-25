@@ -17,7 +17,13 @@
   };
 
   // Message-ish events: refetch the thread they belong to.
-  var MESSAGE_EVENTS = { contact_msg_recv: 1, channel_msg_recv: 1, ack: 1, msg_sent: 1 };
+  // Event type strings as the daemon sends them (meshcore EventType values).
+  var MESSAGE_EVENTS = {
+    contact_message: 1,
+    channel_message: 1,
+    acknowledgement: 1,
+    message_sent: 1,
+  };
   // Contact-list events: the list changed under us, so reload it (debounced).
   var CONTACT_EVENTS = { new_contact: 1, contact_deleted: 1, contacts: 1 };
 
@@ -27,6 +33,29 @@
   var wsOpenedOnce = false;
   var localSeq = 0;
   var contactsTimer = null;
+  var adminQueues = {}; // public_key -> tail of the in-flight command chain
+
+  // The admin login lives on the node, not in the browser, so this is only a
+  // note that we logged in during this tab. Cleared when the tab closes.
+  var ADMIN_AUTH_KEY = "mw-admin-auth";
+
+  function loadAdminAuth() {
+    try {
+      var raw = sessionStorage.getItem(ADMIN_AUTH_KEY);
+      var obj = raw ? JSON.parse(raw) : null;
+      return obj && typeof obj === "object" ? obj : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveAdminAuth(map) {
+    try {
+      sessionStorage.setItem(ADMIN_AUTH_KEY, JSON.stringify(map || {}));
+    } catch (e) {
+      /* storage unavailable; the login still holds for this page load */
+    }
+  }
 
   /* ---------- small helpers ---------- */
 
@@ -140,6 +169,7 @@
     favorites: new Set(),
     pings: {},            // public_key -> { state: 'idle'|'busy'|'done', ms: number|null }
     roomAuth: {},         // public_key -> { at } while a room login is live
+    adminAuth: loadAdminAuth(), // public_key -> { at } while an admin login is live
     telemetry: {},        // unbacked; kept so views compile
 
     // MeshCore networks use 1-, 2-, or 4-byte pubkey hashes in paths.
@@ -413,7 +443,7 @@
       if (channelPeer) {
         targets.push({ scope: "channel", peer: channelPeer });
       } else {
-        var peer = text(payload.publicKey || payload.peer || payload.destination);
+        var peer = text(payload.pubkey_prefix || payload.publicKey || payload.peer || payload.destination);
         if (peer) targets.push({ scope: "contact", peer: peer });
       }
       if (!targets.length) targets = this.activeThreads();
@@ -424,13 +454,15 @@
 
     channelIdFor: function (payload) {
       if (!payload) return null;
-      if (payload.channelIdx != null) {
-        var idx = Number(payload.channelIdx);
-        var bySlot = this.channels.find(function (c) { return c.slot === idx; });
-        return bySlot ? bySlot.id : "ch-slot-" + idx;
+      var idx = payload.channel_idx != null ? payload.channel_idx : payload.channelIdx;
+      if (idx != null) {
+        var n = Number(idx);
+        var bySlot = this.channels.find(function (c) { return c.slot === n; });
+        return bySlot ? bySlot.id : "ch-slot-" + n;
       }
-      if (payload.channelId != null && Number(payload.channelId) !== 0) {
-        return "ch-" + payload.channelId;
+      var id = payload.channel_id != null ? payload.channel_id : payload.channelId;
+      if (id != null && Number(id) !== 0) {
+        return "ch-" + id;
       }
       return null;
     },
@@ -913,6 +945,153 @@
         return r;
       }, function (e) {
         return { ok: false, error: errText(e, "Could not send the command") };
+      });
+    },
+
+    /* ---------- remote admin ---------- */
+
+    isAdminAuthed: function (publicKey) {
+      return !!this.adminAuth[text(publicKey).toLowerCase()];
+    },
+
+    adminLogin: function (publicKey, password) {
+      var self = this;
+      var key = text(publicKey).toLowerCase();
+      if (!key) return Promise.resolve({ ok: false, error: "No contact selected" });
+      return MW.api.roomLogin(key, password).then(function (res) {
+        var r = unwrap(res, "The node refused the password");
+        if (r.ok) {
+          var info = inlineJson(res);
+          self.adminAuth[key] = { at: Date.now(), info: info || null };
+          saveAdminAuth(self.adminAuth);
+        }
+        return r;
+      }, function (e) {
+        return { ok: false, error: errText(e, "Could not reach the node") };
+      });
+    },
+
+    adminLogout: function (publicKey) {
+      var self = this;
+      var key = text(publicKey).toLowerCase();
+      delete self.adminAuth[key];
+      saveAdminAuth(self.adminAuth);
+      return MW.api.roomLogout(key).then(function (res) {
+        return unwrap(res, "The node refused the logout");
+      }, function (e) {
+        return { ok: false, error: errText(e, "Could not reach the node") };
+      });
+    },
+
+    // One CLI line and the node's answer. The reply is an ordinary inbound
+    // message, so only one command per contact can be in flight at a time or
+    // the answers would be indistinguishable. Commands queue behind each other.
+    adminCommand: function (publicKey, command, timeoutMs) {
+      var self = this;
+      var key = text(publicKey);
+      var cmd = text(command).trim();
+      if (!key || !cmd) return Promise.resolve({ ok: false, error: "Nothing to send" });
+      var run = function () { return self._adminCommandOnce(key, cmd, timeoutMs); };
+      var prev = adminQueues[key] || Promise.resolve();
+      var next = prev.then(run, run);
+      adminQueues[key] = next;
+      return next;
+    },
+
+    _adminCommandOnce: function (key, cmd, timeoutMs) {
+      var self = this;
+      // The reply arrives as a live event, so the socket has to be up before
+      // the command goes out or the answer is missed. Wait for it, then load
+      // the thread: the "before" mark has to include everything already on the
+      // node's side, or an old reply would be read as this one.
+      return this.waitForSocket(6000).then(function () {
+        return self.loadThread("contact", key);
+      }).then(function () {
+        var before = self.maxMessageId("contact", key);
+        return self.sendRepeaterCommand(key, cmd).then(function (r) {
+          if (!r.ok) return r;
+          return self.waitForCliReply(key, before, timeoutMs || 25000);
+        });
+      });
+    },
+
+    waitForSocket: function (timeoutMs) {
+      var self = this;
+      return new Promise(function (resolve) {
+        if (self.connection && self.connection.ws) { resolve(true); return; }
+        var started = Date.now();
+        var timer = setInterval(function () {
+          if (self.connection && self.connection.ws) {
+            clearInterval(timer);
+            resolve(true);
+            return;
+          }
+          if (Date.now() - started > (timeoutMs || 5000)) {
+            clearInterval(timer);
+            resolve(false);
+          }
+        }, 100);
+      });
+    },
+
+    maxMessageId: function (scope, peer) {
+      var rows = this.messagesFor(scope, peer);
+      var max = 0;
+      for (var i = 0; i < rows.length; i++) {
+        var id = Number(rows[i].id) || 0;
+        if (id > max) max = id;
+      }
+      return max;
+    },
+
+    // A node answers a CLI line with a contact message whose txt_type is
+    // CLI_DATA (1) or CLI_CMD (3). Wait for the first inbound one newer than
+    // the command we just sent.
+    waitForCliReply: function (key, before, timeoutMs) {
+      var self = this;
+      return new Promise(function (resolve) {
+        var started = Date.now();
+        var timer = setInterval(function () {
+          var rows = self.messagesFor("contact", key);
+          for (var i = rows.length - 1; i >= 0; i--) {
+            var m = rows[i];
+            if (m.dir !== "in") continue;
+            if ((Number(m.id) || 0) <= before) continue;
+            if (m.txtType !== 1 && m.txtType !== 3) continue;
+            clearInterval(timer);
+            resolve({ ok: true, reply: text(m.text), message: m });
+            return;
+          }
+          if (Date.now() - started > timeoutMs) {
+            clearInterval(timer);
+            resolve({ ok: false, error: "no reply from the node" });
+          }
+        }, 250);
+      });
+    },
+
+    // "get <key>" answers "> value". Returns the raw line too, so a caller can
+    // show what the node actually said when the value does not parse.
+    adminGet: function (publicKey, variable, timeoutMs) {
+      return this.adminCommand(publicKey, "get " + variable, timeoutMs).then(function (r) {
+        if (!r.ok) return r;
+        var raw = text(r.reply);
+        var m = /^>\s?(.*)$/m.exec(raw);
+        if (!m) {
+          // "??: key" and "Error: ..." mean the node does not know the
+          // variable, so report what it actually said.
+          return { ok: false, error: raw.trim() || "no answer", unsupported: true };
+        }
+        return { ok: true, raw: raw, value: m[1].trim() };
+      });
+    },
+
+    adminSet: function (publicKey, variable, value, timeoutMs) {
+      return this.adminCommand(publicKey, "set " + variable + " " + value, timeoutMs).then(function (r) {
+        if (!r.ok) return r;
+        var raw = text(r.reply).trim();
+        if (/^err/i.test(raw)) return { ok: false, error: raw, raw: raw };
+        return { ok: true, raw: raw };
       });
     },
 
