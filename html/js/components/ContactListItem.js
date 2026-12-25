@@ -1,6 +1,9 @@
 /* Rich contact list row with quick actions.
    Quick actions (Ping / Settings / Fav) appear when the viewport is wide enough
-   (CSS-controlled). Tapping anywhere else routes by contact type. */
+   (CSS-controlled). Tapping anywhere else routes by contact type.
+
+   A ping result shows as a small chip beside the name, so the action buttons
+   keep their size and nothing overlaps. */
 
 (function () {
   window.MW = window.MW || {};
@@ -38,9 +41,19 @@
       lastMsg: function () {
         return this.store.lastMessage("contact", this.contact.public_key);
       },
+      pingChip: function () {
+        if (this.pingMs != null) {
+          return { ok: true, text: this.pingMs + " ms", title: "Replied in " + this.pingMs + " ms" };
+        }
+        if (this.pingError) {
+          var timeout = /no reply|timed out|deadline/i.test(this.pingError);
+          return { ok: false, text: timeout ? "No reply" : "Failed", title: this.pingError };
+        }
+        return null;
+      },
       pingTitle: function () {
         if (this.pingBusy) return "Pinging…";
-        if (this.pingMs != null) return this.pingMs + " ms";
+        if (this.pingChip) return this.pingChip.title;
         return "Ping";
       },
     },
@@ -64,9 +77,9 @@
             self.pingBusy = false;
             if (res && res.ok) {
               self.pingMs = res.ms != null ? res.ms : null;
-              setTimeout(function () { self.pingMs = null; }, 4000);
+              setTimeout(function () { self.pingMs = null; }, 5000);
             } else {
-              self.pingError = (res && res.error) || "No reply from the node.";
+              self.pingError = (res && res.error) || "No reply within 5 seconds";
               setTimeout(function () { self.pingError = ""; }, 6000);
             }
           },
@@ -92,14 +105,14 @@
       '    <div class="contact-item__sub">' +
       '      <span class="mono">{{ contact.public_key }}</span>' +
       '      <span v-if="lastMsg" class="preview">· {{ lastMsg.text }}</span>' +
+      '      <span v-if="pingChip" class="ping-chip" :class="pingChip.ok ? \'ping-chip--ok\' : \'ping-chip--err\'"' +
+      '            :title="pingChip.title">{{ pingChip.text }}</span>' +
       '      <span class="contact-item__seen">{{ seenText }}</span>' +
       '    </div>' +
-      '    <div v-if="pingError" class="contact-item__sub text-danger">{{ pingError }}</div>' +
       '  </div>' +
       '  <div class="contact-item__actions" @click.stop>' +
       '    <button v-if="pingable" class="icon-btn" :title="pingTitle" @click="doPing">' +
-      '      <span v-if="pingMs != null" class="mono" style="font-size:11px;color:var(--ok)">{{ pingMs }}ms</span>' +
-      '      <mw-icon v-else name="satellite-dish" :size="18" :class="{ pinging: pingBusy }" />' +
+      '      <mw-icon name="satellite-dish" :size="18" :class="{ pinging: pingBusy }" />' +
       '    </button>' +
       '    <button v-if="pingable" class="icon-btn" title="Details" @click="openSettings">' +
       '      <mw-icon name="settings" :size="18" />' +

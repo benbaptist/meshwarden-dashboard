@@ -41,10 +41,48 @@
     return fallback || "Something went wrong";
   }
 
+  // The node answers refusals with a JSON blob like
+  // {"error_code": 6, "code_string": "ERR_CODE_ILLEGAL_ARG"}. Turn the known
+  // codes into something a person can read.
+  var DEVICE_ERRORS = {
+    ERR_CODE_UNSUPPORTED_CMD: "The node does not support that command.",
+    ERR_CODE_NOT_FOUND: "The node could not find what was asked for.",
+    ERR_CODE_TABLE_FULL: "The node's table is full.",
+    ERR_CODE_BAD_STATE: "The node is not in a state to do that.",
+    ERR_CODE_FILE_IO_ERROR: "The node could not write to flash.",
+    ERR_CODE_ILLEGAL_ARG: "The node rejected the value.",
+  };
+
+  function deviceErrorText(err, fallback) {
+    var s = typeof err === "string" ? err : (err && (err.message || err.error)) || "";
+    if (s) {
+      var m = /ERR_CODE_[A-Z_]+/.exec(s);
+      if (m && DEVICE_ERRORS[m[0]]) return DEVICE_ERRORS[m[0]];
+    }
+    return errText(err, fallback);
+  }
+
   // Device commands answer HTTP 200 with {ok:false,error} on refusal.
   function unwrap(res, fallback) {
-    if (res && res.ok === false) return { ok: false, error: errText(res.error, fallback) };
+    if (res && res.ok === false) return { ok: false, error: deviceErrorText(res.error, fallback) };
     return { ok: true };
+  }
+
+  // JsonResponse: the bridge inlines the library's JSON payload as `json`.
+  // Older/raw shapes may still carry it as a string, so accept both.
+  function inlineJson(res) {
+    if (!res) return null;
+    var v = res.json !== undefined ? res.json : res;
+    if (typeof v === "string") {
+      try { v = JSON.parse(v); } catch (e) { return null; }
+    }
+    return v && typeof v === "object" ? v : null;
+  }
+
+  // A failed TRACE probe is a timeout, not a broken request: say so plainly.
+  function pingError(e) {
+    if (e && e.code === "DeadlineExceeded") return "No reply within 5 seconds";
+    return errText(e, "Ping failed");
   }
 
   function samePeer(a, b) {
@@ -64,6 +102,15 @@
     messages: [],
     health: null,         // {daemon, device, version, daemonTarget}
     contactsTotal: 0,
+
+    // Device configuration readouts for Settings (raw library JSON).
+    deviceSelf: null,     // /device/self: name, radio_*, tx_power, coords
+    deviceInfo: null,     // /device/info: model, firmware, limits
+    deviceBattery: null,  // /device/battery: level, used_kb, total_kb
+    deviceStats: null,    // /device/stats: core, radio, packets
+    deviceLoading: false,
+    deviceLoaded: false,
+    deviceError: null,
 
     /* ---------- lifecycle ---------- */
 
@@ -228,7 +275,15 @@
         return self.loadChannelPreviews();
       }, function (e) { failed(e, "Could not load channels"); });
 
-      return Promise.all([health, status, contacts, channels]).then(function () {
+      // Optional: the node's path hash width decides how pings are addressed.
+      // A missing device must not turn into a global error.
+      var deviceInfo = MW.api.deviceInfo().then(function (r) {
+        self.deviceInfo = inlineJson(r);
+        var mode = self.deviceInfo && self.deviceInfo.path_hash_mode;
+        if (mode != null && mode >= 0 && mode <= 2) self.pathHashBytes = mode + 1;
+      }, function () {});
+
+      return Promise.all([health, status, contacts, channels, deviceInfo]).then(function () {
         self.loading = false;
         self.error = firstError;
         self.errorCode = firstCode;
@@ -564,8 +619,9 @@
           self.pings[key] = { state: "idle", ms: null };
           return { ok: false, error: errText(res.error, "Ping failed") };
         }
-        var ms = res && res.elapsedMs != null ? res.elapsedMs
+        var raw = res && res.elapsedMs != null ? res.elapsedMs
           : (res && res.elapsed_ms != null ? res.elapsed_ms : null);
+        var ms = raw == null ? null : Math.round(raw);
         self.pings[key] = { state: "done", ms: ms };
         setTimeout(function () {
           var p = self.pings[key];
@@ -574,8 +630,117 @@
         return { ok: true, ms: ms };
       }, function (e) {
         self.pings[key] = { state: "idle", ms: null };
-        return { ok: false, error: errText(e, "Ping failed") };
+        return { ok: false, error: pingError(e) };
       });
+    },
+
+    /* ---------- device configuration (Settings) ---------- */
+
+    // Read the node's live configuration. Self/info are required; battery and
+    // stats are optional readouts and never fail the load.
+    loadDevice: function () {
+      var self = this;
+      this.deviceLoading = true;
+      this.deviceError = null;
+
+      function required(promise, assign) {
+        return promise.then(function (res) {
+          assign(inlineJson(res));
+        }, function (e) {
+          throw e;
+        });
+      }
+
+      var calls = [
+        required(MW.api.deviceSelf(), function (v) { self.deviceSelf = v; }),
+        required(MW.api.deviceInfo(), function (v) {
+          self.deviceInfo = v;
+          // path_hash_mode 0/1/2 means 1/2/4-byte hashes.
+          var mode = v && v.path_hash_mode;
+          if (mode != null && mode >= 0 && mode <= 2) self.pathHashBytes = mode + 1;
+        }),
+        MW.api.battery().then(function (res) { self.deviceBattery = inlineJson(res); }, function () {}),
+        MW.api.deviceStats().then(function (res) { self.deviceStats = inlineJson(res); }, function () {}),
+      ];
+
+      return Promise.all(calls).then(function () {
+        self.deviceLoading = false;
+        self.deviceLoaded = true;
+        return { ok: true };
+      }, function (e) {
+        self.deviceLoading = false;
+        self.deviceError = errText(e, "Could not read the node settings");
+        return { ok: false, error: self.deviceError };
+      });
+    },
+
+    // Each setter returns {ok, error} and reloads the device readout on success.
+    deviceCommand: function (call, fallback, reload) {
+      var self = this;
+      return call().then(function (res) {
+        var r = unwrap(res, fallback);
+        if (!r.ok) return r;
+        if (reload === false) return r;
+        return self.loadDevice().then(function () { return r; });
+      }, function (e) {
+        return { ok: false, error: deviceErrorText(e, fallback) };
+      });
+    },
+
+    setName: function (name) {
+      var v = text(name).trim();
+      if (!v) return Promise.resolve({ ok: false, error: "Enter a node name" });
+      return this.deviceCommand(function () { return MW.api.setName(v); },
+        "The device refused the name");
+    },
+
+    // Radio parameters and TX power are one form on the device, so save them
+    // together and reload once.
+    saveRadioSettings: function (radio, txPower) {
+      var self = this;
+      radio = radio || {};
+      return MW.api.setRadio({ freq: radio.freq, bw: radio.bw, sf: radio.sf, cr: radio.cr })
+        .then(function (res) {
+          var r = unwrap(res, "The device refused the radio settings");
+          if (!r.ok) return r;
+          return MW.api.setTxPower(txPower).then(function (res2) {
+            var r2 = unwrap(res2, "The device refused the transmit power");
+            if (!r2.ok) return r2;
+            return self.loadDevice().then(function () { return { ok: true }; });
+          });
+        })
+        .then(null, function (e) {
+          return { ok: false, error: deviceErrorText(e, "The radio settings were not saved") };
+        });
+    },
+
+    setCoords: function (lat, lon) {
+      return this.deviceCommand(function () { return MW.api.setCoords(lat, lon); },
+        "The device refused the position");
+    },
+
+    syncTime: function () {
+      // 0 tells the daemon to stamp its own clock. The firmware refuses a time
+      // that is not later than the node's own clock, so explain that refusal.
+      var self = this;
+      return MW.api.setTime(0).then(function (res) {
+        var r = unwrap(res, "The device refused the clock update");
+        if (!r.ok) {
+          if (/ERR_CODE_ILLEGAL_ARG/.test(String(res && res.error))) {
+            r.error = "The node rejected the time. Its clock may already be ahead of the daemon's.";
+          }
+          return r;
+        }
+        return self.loadDevice().then(function () { return r; });
+      }, function (e) {
+        return { ok: false, error: deviceErrorText(e, "The clock was not updated") };
+      });
+    },
+
+    reboot: function () {
+      // The node drops off the link, so do not try to reload it right away.
+      return this.deviceCommand(function () { return MW.api.reboot(); },
+        "The reboot command was not accepted", false);
     },
 
     advertise: function (mode) {

@@ -117,7 +117,7 @@
               self.pingMs = res.ms != null ? res.ms : null;
               setTimeout(function () { self.pingMs = null; }, 4000);
             } else {
-              self.pingError = (res && res.error) || "No reply from the node.";
+              self.pingError = (res && res.error) || "No reply within 5 seconds";
             }
           },
           function (err) {
