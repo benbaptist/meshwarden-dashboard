@@ -167,6 +167,23 @@
       return request("POST", "/contacts/" + seg(publicKey) + "/ping", body);
     },
 
+    // favorites (server-side, so they follow the account across browsers)
+    favorites: function () { return request("GET", "/favorites"); },
+    setFavorite: function (publicKey, favorite) {
+      return request("PUT", "/favorites/" + seg(publicKey), { favorite: !!favorite });
+    },
+
+    // remote administration of repeaters and room servers
+    sendRepeaterCommand: function (publicKey, command) {
+      return request("POST", "/contacts/" + seg(publicKey) + "/command", { command: command });
+    },
+    roomLogin: function (publicKey, password) {
+      return request("POST", "/contacts/" + seg(publicKey) + "/room/login", { password: password });
+    },
+    roomLogout: function (publicKey) {
+      return request("POST", "/contacts/" + seg(publicKey) + "/room/logout");
+    },
+
     // messaging
     messages: function (params) { return request("GET", "/messages" + query(params)); },
     sendMessage: function (destination, text) {

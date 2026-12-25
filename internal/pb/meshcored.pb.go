@@ -2364,6 +2364,250 @@ func (x *ListChannelsResponse) GetChannels() []*ChannelInfo {
 	return nil
 }
 
+type ListFavoritesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PublicKeys    []string               `protobuf:"bytes,1,rep,name=public_keys,json=publicKeys,proto3" json:"public_keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFavoritesResponse) Reset() {
+	*x = ListFavoritesResponse{}
+	mi := &file_meshcored_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFavoritesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFavoritesResponse) ProtoMessage() {}
+
+func (x *ListFavoritesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_meshcored_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFavoritesResponse.ProtoReflect.Descriptor instead.
+func (*ListFavoritesResponse) Descriptor() ([]byte, []int) {
+	return file_meshcored_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *ListFavoritesResponse) GetPublicKeys() []string {
+	if x != nil {
+		return x.PublicKeys
+	}
+	return nil
+}
+
+type SetFavoriteRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PublicKey     string                 `protobuf:"bytes,1,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"` // full stored contact key
+	Favorite      bool                   `protobuf:"varint,2,opt,name=favorite,proto3" json:"favorite,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetFavoriteRequest) Reset() {
+	*x = SetFavoriteRequest{}
+	mi := &file_meshcored_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetFavoriteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetFavoriteRequest) ProtoMessage() {}
+
+func (x *SetFavoriteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_meshcored_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetFavoriteRequest.ProtoReflect.Descriptor instead.
+func (*SetFavoriteRequest) Descriptor() ([]byte, []int) {
+	return file_meshcored_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *SetFavoriteRequest) GetPublicKey() string {
+	if x != nil {
+		return x.PublicKey
+	}
+	return ""
+}
+
+func (x *SetFavoriteRequest) GetFavorite() bool {
+	if x != nil {
+		return x.Favorite
+	}
+	return false
+}
+
+type SendRepeaterCommandRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PublicKey     string                 `protobuf:"bytes,1,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"` // full stored contact key of a repeater or room server
+	Command       string                 `protobuf:"bytes,2,opt,name=command,proto3" json:"command,omitempty"`                      // CLI command line, e.g. "status"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendRepeaterCommandRequest) Reset() {
+	*x = SendRepeaterCommandRequest{}
+	mi := &file_meshcored_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendRepeaterCommandRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendRepeaterCommandRequest) ProtoMessage() {}
+
+func (x *SendRepeaterCommandRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_meshcored_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendRepeaterCommandRequest.ProtoReflect.Descriptor instead.
+func (*SendRepeaterCommandRequest) Descriptor() ([]byte, []int) {
+	return file_meshcored_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *SendRepeaterCommandRequest) GetPublicKey() string {
+	if x != nil {
+		return x.PublicKey
+	}
+	return ""
+}
+
+func (x *SendRepeaterCommandRequest) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+type RoomLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PublicKey     string                 `protobuf:"bytes,1,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"` // full stored contact key of the room server
+	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RoomLoginRequest) Reset() {
+	*x = RoomLoginRequest{}
+	mi := &file_meshcored_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoomLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoomLoginRequest) ProtoMessage() {}
+
+func (x *RoomLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_meshcored_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoomLoginRequest.ProtoReflect.Descriptor instead.
+func (*RoomLoginRequest) Descriptor() ([]byte, []int) {
+	return file_meshcored_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *RoomLoginRequest) GetPublicKey() string {
+	if x != nil {
+		return x.PublicKey
+	}
+	return ""
+}
+
+func (x *RoomLoginRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+type RoomLogoutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PublicKey     string                 `protobuf:"bytes,1,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RoomLogoutRequest) Reset() {
+	*x = RoomLogoutRequest{}
+	mi := &file_meshcored_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoomLogoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoomLogoutRequest) ProtoMessage() {}
+
+func (x *RoomLogoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_meshcored_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoomLogoutRequest.ProtoReflect.Descriptor instead.
+func (*RoomLogoutRequest) Descriptor() ([]byte, []int) {
+	return file_meshcored_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *RoomLogoutRequest) GetPublicKey() string {
+	if x != nil {
+		return x.PublicKey
+	}
+	return ""
+}
+
 type ChannelSecret struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -2374,7 +2618,7 @@ type ChannelSecret struct {
 
 func (x *ChannelSecret) Reset() {
 	*x = ChannelSecret{}
-	mi := &file_meshcored_proto_msgTypes[35]
+	mi := &file_meshcored_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2386,7 +2630,7 @@ func (x *ChannelSecret) String() string {
 func (*ChannelSecret) ProtoMessage() {}
 
 func (x *ChannelSecret) ProtoReflect() protoreflect.Message {
-	mi := &file_meshcored_proto_msgTypes[35]
+	mi := &file_meshcored_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2399,7 +2643,7 @@ func (x *ChannelSecret) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChannelSecret.ProtoReflect.Descriptor instead.
 func (*ChannelSecret) Descriptor() ([]byte, []int) {
-	return file_meshcored_proto_rawDescGZIP(), []int{35}
+	return file_meshcored_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ChannelSecret) GetName() string {
@@ -2425,7 +2669,7 @@ type BackfillMessageChannelsRequest struct {
 
 func (x *BackfillMessageChannelsRequest) Reset() {
 	*x = BackfillMessageChannelsRequest{}
-	mi := &file_meshcored_proto_msgTypes[36]
+	mi := &file_meshcored_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2437,7 +2681,7 @@ func (x *BackfillMessageChannelsRequest) String() string {
 func (*BackfillMessageChannelsRequest) ProtoMessage() {}
 
 func (x *BackfillMessageChannelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_meshcored_proto_msgTypes[36]
+	mi := &file_meshcored_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2450,7 +2694,7 @@ func (x *BackfillMessageChannelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackfillMessageChannelsRequest.ProtoReflect.Descriptor instead.
 func (*BackfillMessageChannelsRequest) Descriptor() ([]byte, []int) {
-	return file_meshcored_proto_rawDescGZIP(), []int{36}
+	return file_meshcored_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *BackfillMessageChannelsRequest) GetExtraChannels() []*ChannelSecret {
@@ -2471,7 +2715,7 @@ type BackfillMessageChannelsResponse struct {
 
 func (x *BackfillMessageChannelsResponse) Reset() {
 	*x = BackfillMessageChannelsResponse{}
-	mi := &file_meshcored_proto_msgTypes[37]
+	mi := &file_meshcored_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2483,7 +2727,7 @@ func (x *BackfillMessageChannelsResponse) String() string {
 func (*BackfillMessageChannelsResponse) ProtoMessage() {}
 
 func (x *BackfillMessageChannelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_meshcored_proto_msgTypes[37]
+	mi := &file_meshcored_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2496,7 +2740,7 @@ func (x *BackfillMessageChannelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackfillMessageChannelsResponse.ProtoReflect.Descriptor instead.
 func (*BackfillMessageChannelsResponse) Descriptor() ([]byte, []int) {
-	return file_meshcored_proto_rawDescGZIP(), []int{37}
+	return file_meshcored_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *BackfillMessageChannelsResponse) GetDecrypted() uint32 {
@@ -2728,7 +2972,25 @@ const file_meshcored_proto_rawDesc = "" +
 	"\n" +
 	"channel_id\x18\b \x01(\x04R\tchannelId\"M\n" +
 	"\x14ListChannelsResponse\x125\n" +
-	"\bchannels\x18\x01 \x03(\v2\x19.meshcored.v1.ChannelInfoR\bchannels\";\n" +
+	"\bchannels\x18\x01 \x03(\v2\x19.meshcored.v1.ChannelInfoR\bchannels\"8\n" +
+	"\x15ListFavoritesResponse\x12\x1f\n" +
+	"\vpublic_keys\x18\x01 \x03(\tR\n" +
+	"publicKeys\"O\n" +
+	"\x12SetFavoriteRequest\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x01 \x01(\tR\tpublicKey\x12\x1a\n" +
+	"\bfavorite\x18\x02 \x01(\bR\bfavorite\"U\n" +
+	"\x1aSendRepeaterCommandRequest\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x01 \x01(\tR\tpublicKey\x12\x18\n" +
+	"\acommand\x18\x02 \x01(\tR\acommand\"M\n" +
+	"\x10RoomLoginRequest\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x01 \x01(\tR\tpublicKey\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\"2\n" +
+	"\x11RoomLogoutRequest\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x01 \x01(\tR\tpublicKey\";\n" +
 	"\rChannelSecret\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06secret\x18\x02 \x01(\fR\x06secret\"d\n" +
@@ -2739,7 +3001,7 @@ const file_meshcored_proto_rawDesc = "" +
 	"\binferred\x18\x02 \x01(\rR\binferred\x12\x1e\n" +
 	"\n" +
 	"unresolved\x18\x03 \x01(\rR\n" +
-	"unresolved2\xdb\x0f\n" +
+	"unresolved2\xe8\x12\n" +
 	"\x0eMeshCoreDaemon\x12>\n" +
 	"\tGetStatus\x12\x13.meshcored.v1.Empty\x1a\x1c.meshcored.v1.StatusResponse\x12@\n" +
 	"\rGetDeviceInfo\x12\x13.meshcored.v1.Empty\x1a\x1a.meshcored.v1.JsonResponse\x12>\n" +
@@ -2764,7 +3026,13 @@ const file_meshcored_proto_rawDesc = "" +
 	"\x12SendChannelMessage\x12'.meshcored.v1.SendChannelMessageRequest\x1a!.meshcored.v1.SendMessageResponse\x12U\n" +
 	"\fListMessages\x12!.meshcored.v1.ListMessagesRequest\x1a\".meshcored.v1.ListMessagesResponse\x12G\n" +
 	"\fListChannels\x12\x13.meshcored.v1.Empty\x1a\".meshcored.v1.ListChannelsResponse\x12v\n" +
-	"\x17BackfillMessageChannels\x12,.meshcored.v1.BackfillMessageChannelsRequest\x1a-.meshcored.v1.BackfillMessageChannelsResponse\x12U\n" +
+	"\x17BackfillMessageChannels\x12,.meshcored.v1.BackfillMessageChannelsRequest\x1a-.meshcored.v1.BackfillMessageChannelsResponse\x12I\n" +
+	"\rListFavorites\x12\x13.meshcored.v1.Empty\x1a#.meshcored.v1.ListFavoritesResponse\x12L\n" +
+	"\vSetFavorite\x12 .meshcored.v1.SetFavoriteRequest\x1a\x1b.meshcored.v1.CommandResult\x12\\\n" +
+	"\x13SendRepeaterCommand\x12(.meshcored.v1.SendRepeaterCommandRequest\x1a\x1b.meshcored.v1.CommandResult\x12H\n" +
+	"\tRoomLogin\x12\x1e.meshcored.v1.RoomLoginRequest\x1a\x1b.meshcored.v1.CommandResult\x12J\n" +
+	"\n" +
+	"RoomLogout\x12\x1f.meshcored.v1.RoomLogoutRequest\x1a\x1b.meshcored.v1.CommandResult\x12U\n" +
 	"\fQueryPackets\x12!.meshcored.v1.QueryPacketsRequest\x1a\".meshcored.v1.QueryPacketsResponse\x12U\n" +
 	"\x0eGetPacketStats\x12 .meshcored.v1.PacketStatsRequest\x1a!.meshcored.v1.PacketStatsResponse\x12N\n" +
 	"\fStreamEvents\x12!.meshcored.v1.StreamEventsRequest\x1a\x19.meshcored.v1.DaemonEvent0\x01\x12S\n" +
@@ -2783,7 +3051,7 @@ func file_meshcored_proto_rawDescGZIP() []byte {
 	return file_meshcored_proto_rawDescData
 }
 
-var file_meshcored_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_meshcored_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_meshcored_proto_goTypes = []any{
 	(*Empty)(nil),                           // 0: meshcored.v1.Empty
 	(*PingRequest)(nil),                     // 1: meshcored.v1.PingRequest
@@ -2820,9 +3088,14 @@ var file_meshcored_proto_goTypes = []any{
 	(*ProxyStatusResponse)(nil),             // 32: meshcored.v1.ProxyStatusResponse
 	(*ChannelInfo)(nil),                     // 33: meshcored.v1.ChannelInfo
 	(*ListChannelsResponse)(nil),            // 34: meshcored.v1.ListChannelsResponse
-	(*ChannelSecret)(nil),                   // 35: meshcored.v1.ChannelSecret
-	(*BackfillMessageChannelsRequest)(nil),  // 36: meshcored.v1.BackfillMessageChannelsRequest
-	(*BackfillMessageChannelsResponse)(nil), // 37: meshcored.v1.BackfillMessageChannelsResponse
+	(*ListFavoritesResponse)(nil),           // 35: meshcored.v1.ListFavoritesResponse
+	(*SetFavoriteRequest)(nil),              // 36: meshcored.v1.SetFavoriteRequest
+	(*SendRepeaterCommandRequest)(nil),      // 37: meshcored.v1.SendRepeaterCommandRequest
+	(*RoomLoginRequest)(nil),                // 38: meshcored.v1.RoomLoginRequest
+	(*RoomLogoutRequest)(nil),               // 39: meshcored.v1.RoomLogoutRequest
+	(*ChannelSecret)(nil),                   // 40: meshcored.v1.ChannelSecret
+	(*BackfillMessageChannelsRequest)(nil),  // 41: meshcored.v1.BackfillMessageChannelsRequest
+	(*BackfillMessageChannelsResponse)(nil), // 42: meshcored.v1.BackfillMessageChannelsResponse
 }
 var file_meshcored_proto_depIdxs = []int32{
 	14, // 0: meshcored.v1.ListContactsResponse.contacts:type_name -> meshcored.v1.Contact
@@ -2830,7 +3103,7 @@ var file_meshcored_proto_depIdxs = []int32{
 	23, // 2: meshcored.v1.QueryPacketsResponse.packets:type_name -> meshcored.v1.PacketRecord
 	26, // 3: meshcored.v1.PacketStatsResponse.buckets:type_name -> meshcored.v1.PacketStatsBucket
 	33, // 4: meshcored.v1.ListChannelsResponse.channels:type_name -> meshcored.v1.ChannelInfo
-	35, // 5: meshcored.v1.BackfillMessageChannelsRequest.extra_channels:type_name -> meshcored.v1.ChannelSecret
+	40, // 5: meshcored.v1.BackfillMessageChannelsRequest.extra_channels:type_name -> meshcored.v1.ChannelSecret
 	0,  // 6: meshcored.v1.MeshCoreDaemon.GetStatus:input_type -> meshcored.v1.Empty
 	0,  // 7: meshcored.v1.MeshCoreDaemon.GetDeviceInfo:input_type -> meshcored.v1.Empty
 	0,  // 8: meshcored.v1.MeshCoreDaemon.GetSelfInfo:input_type -> meshcored.v1.Empty
@@ -2851,40 +3124,50 @@ var file_meshcored_proto_depIdxs = []int32{
 	17, // 23: meshcored.v1.MeshCoreDaemon.SendChannelMessage:input_type -> meshcored.v1.SendChannelMessageRequest
 	19, // 24: meshcored.v1.MeshCoreDaemon.ListMessages:input_type -> meshcored.v1.ListMessagesRequest
 	0,  // 25: meshcored.v1.MeshCoreDaemon.ListChannels:input_type -> meshcored.v1.Empty
-	36, // 26: meshcored.v1.MeshCoreDaemon.BackfillMessageChannels:input_type -> meshcored.v1.BackfillMessageChannelsRequest
-	22, // 27: meshcored.v1.MeshCoreDaemon.QueryPackets:input_type -> meshcored.v1.QueryPacketsRequest
-	25, // 28: meshcored.v1.MeshCoreDaemon.GetPacketStats:input_type -> meshcored.v1.PacketStatsRequest
-	28, // 29: meshcored.v1.MeshCoreDaemon.StreamEvents:input_type -> meshcored.v1.StreamEventsRequest
-	30, // 30: meshcored.v1.MeshCoreDaemon.SendRawCommand:input_type -> meshcored.v1.RawCommandRequest
-	0,  // 31: meshcored.v1.MeshCoreDaemon.GetProxyStatus:input_type -> meshcored.v1.Empty
-	3,  // 32: meshcored.v1.MeshCoreDaemon.GetStatus:output_type -> meshcored.v1.StatusResponse
-	4,  // 33: meshcored.v1.MeshCoreDaemon.GetDeviceInfo:output_type -> meshcored.v1.JsonResponse
-	4,  // 34: meshcored.v1.MeshCoreDaemon.GetSelfInfo:output_type -> meshcored.v1.JsonResponse
-	4,  // 35: meshcored.v1.MeshCoreDaemon.GetBattery:output_type -> meshcored.v1.JsonResponse
-	4,  // 36: meshcored.v1.MeshCoreDaemon.GetDeviceStats:output_type -> meshcored.v1.JsonResponse
-	5,  // 37: meshcored.v1.MeshCoreDaemon.SetName:output_type -> meshcored.v1.CommandResult
-	5,  // 38: meshcored.v1.MeshCoreDaemon.SetRadio:output_type -> meshcored.v1.CommandResult
-	5,  // 39: meshcored.v1.MeshCoreDaemon.SetTxPower:output_type -> meshcored.v1.CommandResult
-	5,  // 40: meshcored.v1.MeshCoreDaemon.SetCoords:output_type -> meshcored.v1.CommandResult
-	5,  // 41: meshcored.v1.MeshCoreDaemon.SetTime:output_type -> meshcored.v1.CommandResult
-	5,  // 42: meshcored.v1.MeshCoreDaemon.SendAdvert:output_type -> meshcored.v1.CommandResult
-	5,  // 43: meshcored.v1.MeshCoreDaemon.Reboot:output_type -> meshcored.v1.CommandResult
-	15, // 44: meshcored.v1.MeshCoreDaemon.ListContacts:output_type -> meshcored.v1.ListContactsResponse
-	5,  // 45: meshcored.v1.MeshCoreDaemon.SyncContacts:output_type -> meshcored.v1.CommandResult
-	5,  // 46: meshcored.v1.MeshCoreDaemon.RemoveContact:output_type -> meshcored.v1.CommandResult
-	2,  // 47: meshcored.v1.MeshCoreDaemon.Ping:output_type -> meshcored.v1.PingResponse
-	18, // 48: meshcored.v1.MeshCoreDaemon.SendMessage:output_type -> meshcored.v1.SendMessageResponse
-	18, // 49: meshcored.v1.MeshCoreDaemon.SendChannelMessage:output_type -> meshcored.v1.SendMessageResponse
-	21, // 50: meshcored.v1.MeshCoreDaemon.ListMessages:output_type -> meshcored.v1.ListMessagesResponse
-	34, // 51: meshcored.v1.MeshCoreDaemon.ListChannels:output_type -> meshcored.v1.ListChannelsResponse
-	37, // 52: meshcored.v1.MeshCoreDaemon.BackfillMessageChannels:output_type -> meshcored.v1.BackfillMessageChannelsResponse
-	24, // 53: meshcored.v1.MeshCoreDaemon.QueryPackets:output_type -> meshcored.v1.QueryPacketsResponse
-	27, // 54: meshcored.v1.MeshCoreDaemon.GetPacketStats:output_type -> meshcored.v1.PacketStatsResponse
-	29, // 55: meshcored.v1.MeshCoreDaemon.StreamEvents:output_type -> meshcored.v1.DaemonEvent
-	31, // 56: meshcored.v1.MeshCoreDaemon.SendRawCommand:output_type -> meshcored.v1.RawCommandResponse
-	32, // 57: meshcored.v1.MeshCoreDaemon.GetProxyStatus:output_type -> meshcored.v1.ProxyStatusResponse
-	32, // [32:58] is the sub-list for method output_type
-	6,  // [6:32] is the sub-list for method input_type
+	41, // 26: meshcored.v1.MeshCoreDaemon.BackfillMessageChannels:input_type -> meshcored.v1.BackfillMessageChannelsRequest
+	0,  // 27: meshcored.v1.MeshCoreDaemon.ListFavorites:input_type -> meshcored.v1.Empty
+	36, // 28: meshcored.v1.MeshCoreDaemon.SetFavorite:input_type -> meshcored.v1.SetFavoriteRequest
+	37, // 29: meshcored.v1.MeshCoreDaemon.SendRepeaterCommand:input_type -> meshcored.v1.SendRepeaterCommandRequest
+	38, // 30: meshcored.v1.MeshCoreDaemon.RoomLogin:input_type -> meshcored.v1.RoomLoginRequest
+	39, // 31: meshcored.v1.MeshCoreDaemon.RoomLogout:input_type -> meshcored.v1.RoomLogoutRequest
+	22, // 32: meshcored.v1.MeshCoreDaemon.QueryPackets:input_type -> meshcored.v1.QueryPacketsRequest
+	25, // 33: meshcored.v1.MeshCoreDaemon.GetPacketStats:input_type -> meshcored.v1.PacketStatsRequest
+	28, // 34: meshcored.v1.MeshCoreDaemon.StreamEvents:input_type -> meshcored.v1.StreamEventsRequest
+	30, // 35: meshcored.v1.MeshCoreDaemon.SendRawCommand:input_type -> meshcored.v1.RawCommandRequest
+	0,  // 36: meshcored.v1.MeshCoreDaemon.GetProxyStatus:input_type -> meshcored.v1.Empty
+	3,  // 37: meshcored.v1.MeshCoreDaemon.GetStatus:output_type -> meshcored.v1.StatusResponse
+	4,  // 38: meshcored.v1.MeshCoreDaemon.GetDeviceInfo:output_type -> meshcored.v1.JsonResponse
+	4,  // 39: meshcored.v1.MeshCoreDaemon.GetSelfInfo:output_type -> meshcored.v1.JsonResponse
+	4,  // 40: meshcored.v1.MeshCoreDaemon.GetBattery:output_type -> meshcored.v1.JsonResponse
+	4,  // 41: meshcored.v1.MeshCoreDaemon.GetDeviceStats:output_type -> meshcored.v1.JsonResponse
+	5,  // 42: meshcored.v1.MeshCoreDaemon.SetName:output_type -> meshcored.v1.CommandResult
+	5,  // 43: meshcored.v1.MeshCoreDaemon.SetRadio:output_type -> meshcored.v1.CommandResult
+	5,  // 44: meshcored.v1.MeshCoreDaemon.SetTxPower:output_type -> meshcored.v1.CommandResult
+	5,  // 45: meshcored.v1.MeshCoreDaemon.SetCoords:output_type -> meshcored.v1.CommandResult
+	5,  // 46: meshcored.v1.MeshCoreDaemon.SetTime:output_type -> meshcored.v1.CommandResult
+	5,  // 47: meshcored.v1.MeshCoreDaemon.SendAdvert:output_type -> meshcored.v1.CommandResult
+	5,  // 48: meshcored.v1.MeshCoreDaemon.Reboot:output_type -> meshcored.v1.CommandResult
+	15, // 49: meshcored.v1.MeshCoreDaemon.ListContacts:output_type -> meshcored.v1.ListContactsResponse
+	5,  // 50: meshcored.v1.MeshCoreDaemon.SyncContacts:output_type -> meshcored.v1.CommandResult
+	5,  // 51: meshcored.v1.MeshCoreDaemon.RemoveContact:output_type -> meshcored.v1.CommandResult
+	2,  // 52: meshcored.v1.MeshCoreDaemon.Ping:output_type -> meshcored.v1.PingResponse
+	18, // 53: meshcored.v1.MeshCoreDaemon.SendMessage:output_type -> meshcored.v1.SendMessageResponse
+	18, // 54: meshcored.v1.MeshCoreDaemon.SendChannelMessage:output_type -> meshcored.v1.SendMessageResponse
+	21, // 55: meshcored.v1.MeshCoreDaemon.ListMessages:output_type -> meshcored.v1.ListMessagesResponse
+	34, // 56: meshcored.v1.MeshCoreDaemon.ListChannels:output_type -> meshcored.v1.ListChannelsResponse
+	42, // 57: meshcored.v1.MeshCoreDaemon.BackfillMessageChannels:output_type -> meshcored.v1.BackfillMessageChannelsResponse
+	35, // 58: meshcored.v1.MeshCoreDaemon.ListFavorites:output_type -> meshcored.v1.ListFavoritesResponse
+	5,  // 59: meshcored.v1.MeshCoreDaemon.SetFavorite:output_type -> meshcored.v1.CommandResult
+	5,  // 60: meshcored.v1.MeshCoreDaemon.SendRepeaterCommand:output_type -> meshcored.v1.CommandResult
+	5,  // 61: meshcored.v1.MeshCoreDaemon.RoomLogin:output_type -> meshcored.v1.CommandResult
+	5,  // 62: meshcored.v1.MeshCoreDaemon.RoomLogout:output_type -> meshcored.v1.CommandResult
+	24, // 63: meshcored.v1.MeshCoreDaemon.QueryPackets:output_type -> meshcored.v1.QueryPacketsResponse
+	27, // 64: meshcored.v1.MeshCoreDaemon.GetPacketStats:output_type -> meshcored.v1.PacketStatsResponse
+	29, // 65: meshcored.v1.MeshCoreDaemon.StreamEvents:output_type -> meshcored.v1.DaemonEvent
+	31, // 66: meshcored.v1.MeshCoreDaemon.SendRawCommand:output_type -> meshcored.v1.RawCommandResponse
+	32, // 67: meshcored.v1.MeshCoreDaemon.GetProxyStatus:output_type -> meshcored.v1.ProxyStatusResponse
+	37, // [37:68] is the sub-list for method output_type
+	6,  // [6:37] is the sub-list for method input_type
 	6,  // [6:6] is the sub-list for extension type_name
 	6,  // [6:6] is the sub-list for extension extendee
 	0,  // [0:6] is the sub-list for field type_name
@@ -2904,7 +3187,7 @@ func file_meshcored_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_meshcored_proto_rawDesc), len(file_meshcored_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   38,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

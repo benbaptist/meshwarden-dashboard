@@ -59,6 +59,15 @@ func Routes(c *daemon.Client, timeout time.Duration) []Route {
 		r("POST "+Prefix+"/channels/{channelIdx}/messages", rpc(timeout, c.SendChannelMessage)),
 		r("POST "+Prefix+"/channels/backfill", rpc(timeout, c.BackfillMessageChannels)),
 
+		// Server-side user preferences
+		r("GET "+Prefix+"/favorites", rpc(timeout, c.ListFavorites)),
+		r("PUT "+Prefix+"/favorites/{publicKey}", rpc(timeout, c.SetFavorite)),
+
+		// Remote administration of repeaters and room servers
+		r("POST "+Prefix+"/contacts/{publicKey}/command", rpc(timeout, c.SendRepeaterCommand)),
+		r("POST "+Prefix+"/contacts/{publicKey}/room/login", rpc(timeout, c.RoomLogin)),
+		r("POST "+Prefix+"/contacts/{publicKey}/room/logout", rpc(timeout, c.RoomLogout)),
+
 		// Packet log & statistics
 		r("GET "+Prefix+"/packets", rpc(timeout, c.QueryPackets)),
 		r("GET "+Prefix+"/packets/stats", rpc(timeout, c.GetPacketStats)),

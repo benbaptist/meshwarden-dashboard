@@ -40,6 +40,11 @@ const (
 	MeshCoreDaemon_ListMessages_FullMethodName            = "/meshcored.v1.MeshCoreDaemon/ListMessages"
 	MeshCoreDaemon_ListChannels_FullMethodName            = "/meshcored.v1.MeshCoreDaemon/ListChannels"
 	MeshCoreDaemon_BackfillMessageChannels_FullMethodName = "/meshcored.v1.MeshCoreDaemon/BackfillMessageChannels"
+	MeshCoreDaemon_ListFavorites_FullMethodName           = "/meshcored.v1.MeshCoreDaemon/ListFavorites"
+	MeshCoreDaemon_SetFavorite_FullMethodName             = "/meshcored.v1.MeshCoreDaemon/SetFavorite"
+	MeshCoreDaemon_SendRepeaterCommand_FullMethodName     = "/meshcored.v1.MeshCoreDaemon/SendRepeaterCommand"
+	MeshCoreDaemon_RoomLogin_FullMethodName               = "/meshcored.v1.MeshCoreDaemon/RoomLogin"
+	MeshCoreDaemon_RoomLogout_FullMethodName              = "/meshcored.v1.MeshCoreDaemon/RoomLogout"
 	MeshCoreDaemon_QueryPackets_FullMethodName            = "/meshcored.v1.MeshCoreDaemon/QueryPackets"
 	MeshCoreDaemon_GetPacketStats_FullMethodName          = "/meshcored.v1.MeshCoreDaemon/GetPacketStats"
 	MeshCoreDaemon_StreamEvents_FullMethodName            = "/meshcored.v1.MeshCoreDaemon/StreamEvents"
@@ -81,6 +86,15 @@ type MeshCoreDaemonClient interface {
 	// Attribute channel messages lacking a decrypted channel match by decrypting
 	// stored raw packets; optionally with extra (e.g. retired) channel secrets.
 	BackfillMessageChannels(ctx context.Context, in *BackfillMessageChannelsRequest, opts ...grpc.CallOption) (*BackfillMessageChannelsResponse, error)
+	// Server-side user preferences (survive a browser reset or a new device)
+	ListFavorites(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*ListFavoritesResponse, error)
+	SetFavorite(ctx context.Context, in *SetFavoriteRequest, opts ...grpc.CallOption) (*CommandResult, error)
+	// Remote administration of repeaters and room servers. Repeater commands
+	// are CLI lines; the reply arrives as an ordinary contact message with
+	// txt_type CLI_DATA and is recorded by the daemon like any other message.
+	SendRepeaterCommand(ctx context.Context, in *SendRepeaterCommandRequest, opts ...grpc.CallOption) (*CommandResult, error)
+	RoomLogin(ctx context.Context, in *RoomLoginRequest, opts ...grpc.CallOption) (*CommandResult, error)
+	RoomLogout(ctx context.Context, in *RoomLogoutRequest, opts ...grpc.CallOption) (*CommandResult, error)
 	// Packet log & statistics
 	QueryPackets(ctx context.Context, in *QueryPacketsRequest, opts ...grpc.CallOption) (*QueryPacketsResponse, error)
 	GetPacketStats(ctx context.Context, in *PacketStatsRequest, opts ...grpc.CallOption) (*PacketStatsResponse, error)
@@ -310,6 +324,56 @@ func (c *meshCoreDaemonClient) BackfillMessageChannels(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *meshCoreDaemonClient) ListFavorites(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*ListFavoritesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListFavoritesResponse)
+	err := c.cc.Invoke(ctx, MeshCoreDaemon_ListFavorites_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *meshCoreDaemonClient) SetFavorite(ctx context.Context, in *SetFavoriteRequest, opts ...grpc.CallOption) (*CommandResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CommandResult)
+	err := c.cc.Invoke(ctx, MeshCoreDaemon_SetFavorite_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *meshCoreDaemonClient) SendRepeaterCommand(ctx context.Context, in *SendRepeaterCommandRequest, opts ...grpc.CallOption) (*CommandResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CommandResult)
+	err := c.cc.Invoke(ctx, MeshCoreDaemon_SendRepeaterCommand_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *meshCoreDaemonClient) RoomLogin(ctx context.Context, in *RoomLoginRequest, opts ...grpc.CallOption) (*CommandResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CommandResult)
+	err := c.cc.Invoke(ctx, MeshCoreDaemon_RoomLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *meshCoreDaemonClient) RoomLogout(ctx context.Context, in *RoomLogoutRequest, opts ...grpc.CallOption) (*CommandResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CommandResult)
+	err := c.cc.Invoke(ctx, MeshCoreDaemon_RoomLogout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *meshCoreDaemonClient) QueryPackets(ctx context.Context, in *QueryPacketsRequest, opts ...grpc.CallOption) (*QueryPacketsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(QueryPacketsResponse)
@@ -403,6 +467,15 @@ type MeshCoreDaemonServer interface {
 	// Attribute channel messages lacking a decrypted channel match by decrypting
 	// stored raw packets; optionally with extra (e.g. retired) channel secrets.
 	BackfillMessageChannels(context.Context, *BackfillMessageChannelsRequest) (*BackfillMessageChannelsResponse, error)
+	// Server-side user preferences (survive a browser reset or a new device)
+	ListFavorites(context.Context, *Empty) (*ListFavoritesResponse, error)
+	SetFavorite(context.Context, *SetFavoriteRequest) (*CommandResult, error)
+	// Remote administration of repeaters and room servers. Repeater commands
+	// are CLI lines; the reply arrives as an ordinary contact message with
+	// txt_type CLI_DATA and is recorded by the daemon like any other message.
+	SendRepeaterCommand(context.Context, *SendRepeaterCommandRequest) (*CommandResult, error)
+	RoomLogin(context.Context, *RoomLoginRequest) (*CommandResult, error)
+	RoomLogout(context.Context, *RoomLogoutRequest) (*CommandResult, error)
 	// Packet log & statistics
 	QueryPackets(context.Context, *QueryPacketsRequest) (*QueryPacketsResponse, error)
 	GetPacketStats(context.Context, *PacketStatsRequest) (*PacketStatsResponse, error)
@@ -484,6 +557,21 @@ func (UnimplementedMeshCoreDaemonServer) ListChannels(context.Context, *Empty) (
 }
 func (UnimplementedMeshCoreDaemonServer) BackfillMessageChannels(context.Context, *BackfillMessageChannelsRequest) (*BackfillMessageChannelsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method BackfillMessageChannels not implemented")
+}
+func (UnimplementedMeshCoreDaemonServer) ListFavorites(context.Context, *Empty) (*ListFavoritesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListFavorites not implemented")
+}
+func (UnimplementedMeshCoreDaemonServer) SetFavorite(context.Context, *SetFavoriteRequest) (*CommandResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetFavorite not implemented")
+}
+func (UnimplementedMeshCoreDaemonServer) SendRepeaterCommand(context.Context, *SendRepeaterCommandRequest) (*CommandResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendRepeaterCommand not implemented")
+}
+func (UnimplementedMeshCoreDaemonServer) RoomLogin(context.Context, *RoomLoginRequest) (*CommandResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method RoomLogin not implemented")
+}
+func (UnimplementedMeshCoreDaemonServer) RoomLogout(context.Context, *RoomLogoutRequest) (*CommandResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method RoomLogout not implemented")
 }
 func (UnimplementedMeshCoreDaemonServer) QueryPackets(context.Context, *QueryPacketsRequest) (*QueryPacketsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryPackets not implemented")
@@ -899,6 +987,96 @@ func _MeshCoreDaemon_BackfillMessageChannels_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MeshCoreDaemon_ListFavorites_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MeshCoreDaemonServer).ListFavorites(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MeshCoreDaemon_ListFavorites_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MeshCoreDaemonServer).ListFavorites(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MeshCoreDaemon_SetFavorite_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetFavoriteRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MeshCoreDaemonServer).SetFavorite(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MeshCoreDaemon_SetFavorite_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MeshCoreDaemonServer).SetFavorite(ctx, req.(*SetFavoriteRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MeshCoreDaemon_SendRepeaterCommand_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SendRepeaterCommandRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MeshCoreDaemonServer).SendRepeaterCommand(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MeshCoreDaemon_SendRepeaterCommand_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MeshCoreDaemonServer).SendRepeaterCommand(ctx, req.(*SendRepeaterCommandRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MeshCoreDaemon_RoomLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RoomLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MeshCoreDaemonServer).RoomLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MeshCoreDaemon_RoomLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MeshCoreDaemonServer).RoomLogin(ctx, req.(*RoomLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MeshCoreDaemon_RoomLogout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RoomLogoutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MeshCoreDaemonServer).RoomLogout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MeshCoreDaemon_RoomLogout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MeshCoreDaemonServer).RoomLogout(ctx, req.(*RoomLogoutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _MeshCoreDaemon_QueryPackets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryPacketsRequest)
 	if err := dec(in); err != nil {
@@ -1072,6 +1250,26 @@ var MeshCoreDaemon_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "BackfillMessageChannels",
 			Handler:    _MeshCoreDaemon_BackfillMessageChannels_Handler,
+		},
+		{
+			MethodName: "ListFavorites",
+			Handler:    _MeshCoreDaemon_ListFavorites_Handler,
+		},
+		{
+			MethodName: "SetFavorite",
+			Handler:    _MeshCoreDaemon_SetFavorite_Handler,
+		},
+		{
+			MethodName: "SendRepeaterCommand",
+			Handler:    _MeshCoreDaemon_SendRepeaterCommand_Handler,
+		},
+		{
+			MethodName: "RoomLogin",
+			Handler:    _MeshCoreDaemon_RoomLogin_Handler,
+		},
+		{
+			MethodName: "RoomLogout",
+			Handler:    _MeshCoreDaemon_RoomLogout_Handler,
 		},
 		{
 			MethodName: "QueryPackets",

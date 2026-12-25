@@ -21,6 +21,18 @@
       };
     },
     computed: {
+      // Most recent activity first; channels that have never carried a
+      // message keep their slot order at the bottom.
+      orderedChannels: function () {
+        var store = this.store;
+        var activity = store.channelActivity();
+        return store.channels.slice().sort(function (a, b) {
+          var ta = activity[a.id] || 0;
+          var tb = activity[b.id] || 0;
+          if (ta !== tb) return tb - ta;
+          return a.slot - b.slot;
+        });
+      },
       hasPublicChannel: function () {
         return this.store.channels.some(function (c) {
           return c.type !== "private" && (c.name || "").toLowerCase() === "public";
@@ -134,7 +146,7 @@
       '    <mw-empty v-else-if="!store.channels.length" icon="hash" title="No channels" subtitle="This node reports no channels yet." />' +
       '    <template v-else>' +
       '      <div class="list-section">Channels</div>' +
-      '      <div v-for="c in store.channels" :key="c.id" class="contact-item"' +
+      '      <div v-for="c in orderedChannels" :key="c.id" class="contact-item"' +
       '           :class="{ \'is-active\': isActive(c) }" role="button" tabindex="0"' +
       '           @click="open(c)" @keydown.enter="open(c)">' +
       '        <div class="channel-icon" :class="{ \'channel-icon--private\': c.type === \'private\', \'channel-icon--public\': (c.name || \'\').toLowerCase() === \'public\' && c.type !== \'private\' }">' +

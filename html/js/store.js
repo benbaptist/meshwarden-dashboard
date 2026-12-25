@@ -85,8 +85,18 @@
     return errText(e, "Ping failed");
   }
 
+  // The daemon stores the 6-byte prefix the node reports, while a view holds
+  // the full public key. Treat one as the same peer when it prefixes the
+  // other. Only hex keys qualify, so channel ids ("ch-2" vs "ch-20") stay
+  // exact.
   function samePeer(a, b) {
-    return text(a).toLowerCase() === text(b).toLowerCase();
+    var x = text(a).toLowerCase();
+    var y = text(b).toLowerCase();
+    if (!x || !y) return false;
+    if (x === y) return true;
+    if (x.length < 12 || y.length < 12) return false;
+    if (!/^[0-9a-f]+$/.test(x) || !/^[0-9a-f]+$/.test(y)) return false;
+    return x.indexOf(y) === 0 || y.indexOf(x) === 0;
   }
 
   function isEvent(map, type) {
@@ -129,7 +139,7 @@
     theme: localStorage.getItem("mw-theme") || "dark",
     favorites: new Set(),
     pings: {},            // public_key -> { state: 'idle'|'busy'|'done', ms: number|null }
-    roomAuth: {},         // unbacked; kept so views compile
+    roomAuth: {},         // public_key -> { at } while a room login is live
     telemetry: {},        // unbacked; kept so views compile
 
     // MeshCore networks use 1-, 2-, or 4-byte pubkey hashes in paths.
@@ -140,9 +150,9 @@
       telemetry: false,
       pathEdit: false,
       addContact: false,
-      roomAuth: false,
+      roomAuth: true,
       channelCreate: false,
-      manage: false,
+      manage: true,
     },
 
     /* ---------- helpers ---------- */
@@ -171,9 +181,37 @@
       return this.favorites.has(publicKey);
     },
 
+    // Favorites live on the daemon so they follow the account across browsers
+    // and devices. Flip locally first, then roll back if the write fails.
     toggleFav: function (publicKey) {
-      if (this.favorites.has(publicKey)) this.favorites.delete(publicKey);
-      else this.favorites.add(publicKey);
+      var self = this;
+      var key = text(publicKey);
+      if (!key) return Promise.resolve({ ok: false, error: "No contact selected" });
+      var was = this.favorites.has(key);
+      if (was) this.favorites.delete(key);
+      else this.favorites.add(key);
+      return MW.api.setFavorite(key, !was).then(function (res) {
+        var r = unwrap(res, "Could not save the favorite");
+        if (!r.ok) {
+          if (was) self.favorites.add(key);
+          else self.favorites.delete(key);
+        }
+        return r;
+      }, function (e) {
+        if (was) self.favorites.add(key);
+        else self.favorites.delete(key);
+        return { ok: false, error: errText(e, "Could not save the favorite") };
+      });
+    },
+
+    loadFavorites: function () {
+      var self = this;
+      return MW.api.favorites().then(function (r) {
+        self.favorites = new Set((r && r.publicKeys) || []);
+        return { ok: true };
+      }, function (e) {
+        return { ok: false, error: errText(e, "Could not load favorites") };
+      });
     },
 
     canPing: function (contact) {
@@ -272,6 +310,10 @@
         if (!r.ok) failed(r.error, "Could not load contacts");
       });
 
+      // Favorites are a preference, not core data: a daemon that cannot
+      // answer must not turn the whole dashboard into an error screen.
+      var favorites = this.loadFavorites().then(function () {});
+
       var channels = MW.api.channels().then(function (r) {
         self.channels = MW.adapters.adaptChannelsResponse(r) || [];
         return self.loadChannelPreviews();
@@ -285,7 +327,7 @@
         if (mode != null && mode >= 0 && mode <= 2) self.pathHashBytes = mode + 1;
       }, function () {});
 
-      return Promise.all([health, status, contacts, channels, deviceInfo]).then(function () {
+      return Promise.all([health, status, contacts, favorites, channels, deviceInfo]).then(function () {
         self.loading = false;
         self.error = firstError;
         self.errorCode = firstCode;
@@ -312,12 +354,6 @@
         var res = MW.adapters.adaptContactsResponse(r) || {};
         self.contacts = res.contacts || [];
         self.contactsTotal = res.total || self.contacts.length;
-        // Drop favourites whose contact is gone.
-        var kept = new Set();
-        self.contacts.forEach(function (c) {
-          if (self.favorites.has(c.public_key)) kept.add(c.public_key);
-        });
-        self.favorites = kept;
         return { ok: true };
       }, function (e) {
         return { ok: false, error: errText(e, "Could not load contacts") };
@@ -547,6 +583,23 @@
       return list.length ? list[list.length - 1] : null;
     },
 
+    // Latest message timestamp per channel, in one pass over the message
+    // list. The channel list is ordered by this, so it must not sort per
+    // channel (there are ~90k rows in the store).
+    channelActivity: function () {
+      var out = {};
+      var list = this.messages || [];
+      for (var i = 0; i < list.length; i++) {
+        var m = list[i];
+        if (!m || m.scope !== "channel") continue;
+        var ts = m.ts || 0;
+        if (!Object.prototype.hasOwnProperty.call(out, m.peer) || ts > out[m.peer]) {
+          out[m.peer] = ts;
+        }
+      }
+      return out;
+    },
+
     markChannelRead: function (id) {
       var c = this.getChannel(id);
       if (c) c.unread = 0;
@@ -762,7 +815,10 @@
         if (!r.ok) return r;
         // The daemon archives contacts rather than erasing them, so let the
         // list say what is left instead of assuming it is gone.
-        self.favorites.delete(key);
+        if (self.favorites.has(key)) {
+          self.favorites.delete(key);
+          MW.api.setFavorite(key, false).catch(function () {});
+        }
         delete self.pings[key];
         delete self.roomAuth[key];
         delete self.telemetry[key];
@@ -815,12 +871,49 @@
       return false;
     },
 
-    isRoomAuthed: function () {
-      return false;
+    isRoomAuthed: function (publicKey) {
+      return !!this.roomAuth[text(publicKey).toLowerCase()];
     },
 
-    authRoom: function () {
-      return false;
+    authRoom: function (publicKey, password) {
+      var self = this;
+      var key = text(publicKey).toLowerCase();
+      if (!key) return Promise.resolve({ ok: false, error: "No contact selected" });
+      return MW.api.roomLogin(key, password).then(function (res) {
+        var r = unwrap(res, "The room server refused the password");
+        if (r.ok) self.roomAuth[key] = { at: Date.now() };
+        return r;
+      }, function (e) {
+        return { ok: false, error: errText(e, "Could not reach the room server") };
+      });
+    },
+
+    roomLogout: function (publicKey) {
+      var self = this;
+      var key = text(publicKey).toLowerCase();
+      return MW.api.roomLogout(key).then(function (res) {
+        delete self.roomAuth[key];
+        return unwrap(res, "The room server refused the logout");
+      }, function (e) {
+        return { ok: false, error: errText(e, "Could not reach the room server") };
+      });
+    },
+
+    // A CLI line to a repeater or room server. The reply arrives as an
+    // ordinary contact message with txt_type CLI_DATA, so the console just
+    // reads the thread.
+    sendRepeaterCommand: function (publicKey, command) {
+      var self = this;
+      var key = text(publicKey);
+      var cmd = text(command).trim();
+      if (!key || !cmd) return Promise.resolve({ ok: false, error: "Nothing to send" });
+      return MW.api.sendRepeaterCommand(key, cmd).then(function (res) {
+        var r = unwrap(res, "The node refused the command");
+        if (r.ok) self.loadThread("contact", key);
+        return r;
+      }, function (e) {
+        return { ok: false, error: errText(e, "Could not send the command") };
+      });
     },
 
     setPath: function () {

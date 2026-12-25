@@ -213,6 +213,7 @@ test("adaptMessage: contact row maps to a contact-scoped message", () => {
     channel_id: null,
     acked: false,
     snr: 7.5,
+    txtType: null,
     sender: null,
   });
 });

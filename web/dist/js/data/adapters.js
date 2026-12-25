@@ -163,6 +163,7 @@
       channel_id: channelId !== null && channelId !== 0 ? channelId : null,
       acked: !!m.acked,
       snr: num(m.snr),
+      txtType: num(m.txtType),
       sender: null,
     };
   }

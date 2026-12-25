@@ -41,7 +41,7 @@
         return this.store.canPing(this.contact);
       },
       manageable: function () {
-        return this.contact.type === 2 && this.store.features.manage;
+        return (this.contact.type === 2 || this.contact.type === 3) && this.store.features.manage;
       },
       isFav: function () {
         return this.store.isFav(this.contact.public_key);
