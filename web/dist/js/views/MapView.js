@@ -65,6 +65,18 @@
         closePopupOnClick: true, // tap/click blank map dismisses the bubble
       });
       this._markers = {}; // public_key -> L.Marker
+      // Popup links are real URLs so they open in a new tab on middle-click;
+      // a plain click stays inside the SPA.
+      this._map.on("popupopen", function (e) {
+        var el = e.popup.getElement();
+        var a = el && el.querySelector("a.map-popup__open");
+        if (!a) return;
+        a.addEventListener("click", function (ev) {
+          if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button !== 0) return;
+          ev.preventDefault();
+          self.$router.push(a.getAttribute("href"));
+        });
+      });
       L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 19 }).addTo(this._map);
       this.renderMarkers();
       this.$nextTick(function () {
@@ -110,7 +122,7 @@
           "    <span>" + icon("history", 13) + " " + esc(seen === null ? "Never heard" : "Seen " + (seen === "now" ? "just now" : seen + " ago")) + "</span>" +
           "    <span>" + icon("waypoints", 13) + " " + esc(this.store.pathLabel(contact)) + "</span>" +
           "  </div>" +
-          '  <a class="map-popup__open" href="#/contacts/' + encodeURIComponent(contact.public_key) + '/info">' +
+          '  <a class="map-popup__open" href="/contacts/' + encodeURIComponent(contact.public_key) + '/info">' +
           icon("info", 15) + " Details</a>" +
           "</div>"
         );

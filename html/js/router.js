@@ -14,8 +14,14 @@
       '<mw-empty icon="hash" title="Pick a channel" subtitle="Select a channel to follow the conversation." />',
   };
 
+  // Old hash links (#/contacts/...) still work: rewrite them to the real path
+  // before the router reads the location.
+  if (location.hash.indexOf("#/") === 0) {
+    history.replaceState(null, "", location.hash.slice(1));
+  }
+
   MW.router = VueRouter.createRouter({
-    history: VueRouter.createWebHashHistory(), // hash mode: works over file:// and any static host
+    history: VueRouter.createWebHistory(), // real URLs; the Go server falls back to index.html
     routes: [
       { path: "/", redirect: "/map" },
       { path: "/map", component: V.MapView, meta: { title: "Map" } },

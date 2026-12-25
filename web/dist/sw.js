@@ -1,7 +1,7 @@
 /* Service worker — precaches the app shell so the dashboard installs and
    runs fully offline. Bump CACHE when shipping asset changes. */
 
-const CACHE = "meshwarden-v21";
+const CACHE = "meshwarden-v23";
 
 const SHELL = [
   "./",
@@ -68,6 +68,23 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin === location.origin && url.pathname.startsWith("/api/")) {
     event.respondWith(fetch(event.request, { cache: "no-store" }));
+    return;
+  }
+  // Page navigations: always go to the network so a new index.html is picked
+  // up, and fall back to the cached shell when offline. Any URL is a route
+  // (the server returns index.html for them), so the cache key is the shell.
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE).then((cache) => cache.put("/index.html", clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match("/index.html"))
+    );
     return;
   }
   event.respondWith(
