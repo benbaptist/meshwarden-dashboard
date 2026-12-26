@@ -1274,6 +1274,11 @@ type MessageRecord struct {
 	// how channel_id was determined: "slot" (device slot when recorded),
 	// "decrypted" (proven from the raw packet), "inferred" (slot's current channel)
 	ChannelSource string `protobuf:"bytes,16,opt,name=channel_source,json=channelSource,proto3" json:"channel_source,omitempty"`
+	// author of a signed post (txt_type 2, e.g. a room server post): the first
+	// 4 bytes of their public key, hex. Empty for plain messages.
+	SenderPrefix string `protobuf:"bytes,17,opt,name=sender_prefix,json=senderPrefix,proto3" json:"sender_prefix,omitempty"`
+	// contact name for sender_prefix when the daemon knows the contact.
+	SenderName    string `protobuf:"bytes,18,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1416,6 +1421,20 @@ func (x *MessageRecord) GetChannelName() string {
 func (x *MessageRecord) GetChannelSource() string {
 	if x != nil {
 		return x.ChannelSource
+	}
+	return ""
+}
+
+func (x *MessageRecord) GetSenderPrefix() string {
+	if x != nil {
+		return x.SenderPrefix
+	}
+	return ""
+}
+
+func (x *MessageRecord) GetSenderName() string {
+	if x != nil {
+		return x.SenderName
 	}
 	return ""
 }
@@ -2871,7 +2890,7 @@ const file_meshcored_proto_rawDesc = "" +
 	"\n" +
 	"channel_id\x18\b \x01(\x04H\x01R\tchannelId\x88\x01\x01B\x0e\n" +
 	"\f_channel_idxB\r\n" +
-	"\v_channel_id\"\xd2\x03\n" +
+	"\v_channel_id\"\x98\x04\n" +
 	"\rMessageRecord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x0e\n" +
 	"\x02ts\x18\x02 \x01(\x04R\x02ts\x12\x1c\n" +
@@ -2891,7 +2910,10 @@ const file_meshcored_proto_rawDesc = "" +
 	"\n" +
 	"channel_id\x18\x0e \x01(\x04H\x00R\tchannelId\x88\x01\x01\x12!\n" +
 	"\fchannel_name\x18\x0f \x01(\tR\vchannelName\x12%\n" +
-	"\x0echannel_source\x18\x10 \x01(\tR\rchannelSourceB\r\n" +
+	"\x0echannel_source\x18\x10 \x01(\tR\rchannelSource\x12#\n" +
+	"\rsender_prefix\x18\x11 \x01(\tR\fsenderPrefix\x12\x1f\n" +
+	"\vsender_name\x18\x12 \x01(\tR\n" +
+	"senderNameB\r\n" +
 	"\v_channel_id\"e\n" +
 	"\x14ListMessagesResponse\x127\n" +
 	"\bmessages\x18\x01 \x03(\v2\x1b.meshcored.v1.MessageRecordR\bmessages\x12\x14\n" +

@@ -275,10 +275,44 @@ test("adaptMessage: channelId 0 is treated as unknown", () => {
   assert.equal(got.channel_id, null);
 });
 
-test("adaptMessage: sender is always null and snr is kept as a number", () => {
-  const got = A.adaptMessage({ id: 9, scope: "contact", peer: "ab", text: "x", snr: 0, sender: "ignored" });
-  assert.equal(got.sender, null);
+test("adaptMessage: snr is kept as a number", () => {
+  const got = A.adaptMessage({ id: 9, scope: "contact", peer: "ab", text: "x", snr: 0 });
   assert.equal(got.snr, 0);
+});
+
+test("adaptMessage: a signed post's author becomes the sender", () => {
+  const named = A.adaptMessage({
+    id: 11, scope: "contact", peer: "6a7b8fc949c4", direction: "in", text: "Hobby",
+    senderPrefix: "A1B2C3D4", senderName: "Ann",
+  });
+  assert.equal(named.sender, "Ann");
+  // Unknown author: the key prefix is all we have.
+  const unnamed = A.adaptMessage({
+    id: 12, scope: "contact", peer: "6a7b8fc949c4", direction: "in", text: "Hobby",
+    senderPrefix: "A1B2C3D4",
+  });
+  assert.equal(unnamed.sender, "a1b2c3d4");
+  // Plain messages carry no author.
+  assert.equal(A.adaptMessage({ id: 13, scope: "contact", peer: "ab", text: "x" }).sender, null);
+});
+
+test("adaptMessage: a room post is dated by the sender's timestamp", () => {
+  // Room server replays history: receipt is now, the post is days old.
+  const got = A.adaptMessage({
+    id: 14, scope: "contact", peer: "6a7b8fc949c4", direction: "in", text: "Hobby",
+    ts: 1798312997, senderTimestamp: 1793124884,
+  });
+  assert.equal(got.ts, 1793124884);
+});
+
+test("adaptMessage: a sender clock ahead of receipt falls back to receipt time", () => {
+  const got = A.adaptMessage({
+    id: 15, scope: "contact", peer: "3d5a80edd03f", direction: "in", text: "x",
+    ts: 1798312997, senderTimestamp: 1798312997 + 28 * 3600,
+  });
+  assert.equal(got.ts, 1798312997);
+  // No sender timestamp (outbound rows) means receipt time.
+  assert.equal(A.adaptMessage({ id: 16, scope: "contact", peer: "ab", ts: 100 }).ts, 100);
 });
 
 test("adaptMessage: acked is coerced to a boolean", () => {

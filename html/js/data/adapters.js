@@ -146,11 +146,27 @@
     return "ch-slot-" + (idx === null ? 0 : idx);
   }
 
+  // When the message happened. MeshCore stamps every message with the
+  // sender's clock (for a room server post, the room server's clock when it
+  // stored the post). A room server replays its history, so receipt time is
+  // not when the post was written; prefer the sender's time unless it is
+  // ahead of our receipt time (a clock that is wrong).
+  function messageTime(m) {
+    var received = num(m.ts) === null ? 0 : num(m.ts);
+    var sent = num(m.senderTimestamp);
+    if (sent === null || sent <= 0) return received;
+    return sent <= received + 300 ? sent : received;
+  }
+
   function adaptMessage(m, channels) {
     m = m || {};
     var channel = isChannelMessage(m);
     var idx = num(m.channelIdx);
     var channelId = num(m.channelId);
+    // Signed posts (room server posts) name their author by a 4-byte key
+    // prefix; the daemon resolves it to a contact name when it knows one.
+    var senderPrefix = str(m.senderPrefix).toLowerCase();
+    var senderName = str(m.senderName);
 
     return {
       id: num(m.id),
@@ -158,13 +174,13 @@
       peer: channel ? channelPeer(m, channels) : str(m.peer).toLowerCase(),
       dir: m.direction === "out" ? "out" : "in",
       text: str(m.text),
-      ts: num(m.ts) === null ? 0 : num(m.ts),
+      ts: messageTime(m),
       channel_idx: channel ? idx : null,
       channel_id: channelId !== null && channelId !== 0 ? channelId : null,
       acked: !!m.acked,
       snr: num(m.snr),
       txtType: num(m.txtType),
-      sender: null,
+      sender: senderName || senderPrefix || null,
     };
   }
 
