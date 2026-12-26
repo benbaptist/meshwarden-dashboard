@@ -53,7 +53,7 @@
       },
       items: function () {
         var store = this.store;
-        var msgs = this.store.messagesFor(this.scope, this.peer);
+        var msgs = this.store.chatMessagesFor(this.scope, this.peer);
         // Interleave day separators; keys must be stable so Vue patches in
         // place instead of re-creating every bubble (which replayed the
         // entrance animation on each send).
@@ -70,7 +70,7 @@
         return out;
       },
       msgCount: function () {
-        return this.store.messagesFor(this.scope, this.peer).length;
+        return this.store.chatMessagesFor(this.scope, this.peer).length;
       },
       canSend: function () {
         return !!this.draft.trim() && !this.sending && !!this.entity;

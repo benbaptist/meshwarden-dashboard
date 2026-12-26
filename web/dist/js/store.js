@@ -610,8 +610,17 @@
         .sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
     },
 
+    // Remote-admin CLI traffic (commands and their replies) is stored in the
+    // same contact thread so the admin console survives a reload, but it is
+    // not chat: the conversation and the list previews leave it out.
+    chatMessagesFor: function (scope, peer) {
+      return this.messagesFor(scope, peer).filter(function (m) {
+        return m.txtType !== 1 && m.txtType !== 3;
+      });
+    },
+
     lastMessage: function (scope, peer) {
-      var list = this.messagesFor(scope, peer);
+      var list = this.chatMessagesFor(scope, peer);
       return list.length ? list[list.length - 1] : null;
     },
 
