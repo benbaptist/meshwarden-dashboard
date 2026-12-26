@@ -1278,7 +1278,14 @@ type MessageRecord struct {
 	// 4 bytes of their public key, hex. Empty for plain messages.
 	SenderPrefix string `protobuf:"bytes,17,opt,name=sender_prefix,json=senderPrefix,proto3" json:"sender_prefix,omitempty"`
 	// contact name for sender_prefix when the daemon knows the contact.
-	SenderName    string `protobuf:"bytes,18,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
+	SenderName string `protobuf:"bytes,18,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
+	// radio metadata of the packet that delivered the message: RSSI, the route
+	// as a JSON list of hop hashes, the hash width used on that route (1, 2 or
+	// 4 bytes per hop; -1 for a direct message), and the ack round-trip time.
+	Rssi          float64 `protobuf:"fixed64,19,opt,name=rssi,proto3" json:"rssi,omitempty"`
+	Path          string  `protobuf:"bytes,20,opt,name=path,proto3" json:"path,omitempty"`
+	PathHashMode  int32   `protobuf:"varint,21,opt,name=path_hash_mode,json=pathHashMode,proto3" json:"path_hash_mode,omitempty"`
+	TripMs        float64 `protobuf:"fixed64,22,opt,name=trip_ms,json=tripMs,proto3" json:"trip_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1439,6 +1446,34 @@ func (x *MessageRecord) GetSenderName() string {
 	return ""
 }
 
+func (x *MessageRecord) GetRssi() float64 {
+	if x != nil {
+		return x.Rssi
+	}
+	return 0
+}
+
+func (x *MessageRecord) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *MessageRecord) GetPathHashMode() int32 {
+	if x != nil {
+		return x.PathHashMode
+	}
+	return 0
+}
+
+func (x *MessageRecord) GetTripMs() float64 {
+	if x != nil {
+		return x.TripMs
+	}
+	return 0
+}
+
 type ListMessagesResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Messages      []*MessageRecord       `protobuf:"bytes,1,rep,name=messages,proto3" json:"messages,omitempty"`
@@ -1576,18 +1611,23 @@ func (x *QueryPacketsRequest) GetOffset() uint32 {
 }
 
 type PacketRecord struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Ts            uint64                 `protobuf:"varint,2,opt,name=ts,proto3" json:"ts,omitempty"`
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"` // "rx_log" | "raw"
-	Snr           float64                `protobuf:"fixed64,4,opt,name=snr,proto3" json:"snr,omitempty"`
-	Rssi          int32                  `protobuf:"varint,5,opt,name=rssi,proto3" json:"rssi,omitempty"`
-	RouteType     int32                  `protobuf:"varint,6,opt,name=route_type,json=routeType,proto3" json:"route_type,omitempty"`       // -1 when unknown
-	PayloadType   int32                  `protobuf:"varint,7,opt,name=payload_type,json=payloadType,proto3" json:"payload_type,omitempty"` // -1 when unknown
-	PathLen       int32                  `protobuf:"varint,8,opt,name=path_len,json=pathLen,proto3" json:"path_len,omitempty"`
-	Path          string                 `protobuf:"bytes,9,opt,name=path,proto3" json:"path,omitempty"` // JSON list of hop hashes
-	PayloadLen    uint32                 `protobuf:"varint,10,opt,name=payload_len,json=payloadLen,proto3" json:"payload_len,omitempty"`
-	PayloadHex    string                 `protobuf:"bytes,11,opt,name=payload_hex,json=payloadHex,proto3" json:"payload_hex,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Ts          uint64                 `protobuf:"varint,2,opt,name=ts,proto3" json:"ts,omitempty"`
+	Kind        string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"` // "rx_log" | "raw"
+	Snr         float64                `protobuf:"fixed64,4,opt,name=snr,proto3" json:"snr,omitempty"`
+	Rssi        int32                  `protobuf:"varint,5,opt,name=rssi,proto3" json:"rssi,omitempty"`
+	RouteType   int32                  `protobuf:"varint,6,opt,name=route_type,json=routeType,proto3" json:"route_type,omitempty"`       // -1 when unknown
+	PayloadType int32                  `protobuf:"varint,7,opt,name=payload_type,json=payloadType,proto3" json:"payload_type,omitempty"` // -1 when unknown
+	PathLen     int32                  `protobuf:"varint,8,opt,name=path_len,json=pathLen,proto3" json:"path_len,omitempty"`
+	Path        string                 `protobuf:"bytes,9,opt,name=path,proto3" json:"path,omitempty"` // JSON list of hop hashes
+	PayloadLen  uint32                 `protobuf:"varint,10,opt,name=payload_len,json=payloadLen,proto3" json:"payload_len,omitempty"`
+	PayloadHex  string                 `protobuf:"bytes,11,opt,name=payload_hex,json=payloadHex,proto3" json:"payload_hex,omitempty"`
+	// bytes per hop hash in `path` (1, 2 or 4); 0 when unknown
+	PathHashSize  uint32 `protobuf:"varint,12,opt,name=path_hash_size,json=pathHashSize,proto3" json:"path_hash_size,omitempty"`
+	TransportCode string `protobuf:"bytes,13,opt,name=transport_code,json=transportCode,proto3" json:"transport_code,omitempty"` // hex, empty when the packet carried none
+	Scope         string `protobuf:"bytes,14,opt,name=scope,proto3" json:"scope,omitempty"`                                      // scope name for a scoped transport, else empty
+	PayloadVer    uint32 `protobuf:"varint,15,opt,name=payload_ver,json=payloadVer,proto3" json:"payload_ver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1697,6 +1737,34 @@ func (x *PacketRecord) GetPayloadHex() string {
 		return x.PayloadHex
 	}
 	return ""
+}
+
+func (x *PacketRecord) GetPathHashSize() uint32 {
+	if x != nil {
+		return x.PathHashSize
+	}
+	return 0
+}
+
+func (x *PacketRecord) GetTransportCode() string {
+	if x != nil {
+		return x.TransportCode
+	}
+	return ""
+}
+
+func (x *PacketRecord) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *PacketRecord) GetPayloadVer() uint32 {
+	if x != nil {
+		return x.PayloadVer
+	}
+	return 0
 }
 
 type QueryPacketsResponse struct {
@@ -2890,7 +2958,7 @@ const file_meshcored_proto_rawDesc = "" +
 	"\n" +
 	"channel_id\x18\b \x01(\x04H\x01R\tchannelId\x88\x01\x01B\x0e\n" +
 	"\f_channel_idxB\r\n" +
-	"\v_channel_id\"\x98\x04\n" +
+	"\v_channel_id\"\xff\x04\n" +
 	"\rMessageRecord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x0e\n" +
 	"\x02ts\x18\x02 \x01(\x04R\x02ts\x12\x1c\n" +
@@ -2913,7 +2981,11 @@ const file_meshcored_proto_rawDesc = "" +
 	"\x0echannel_source\x18\x10 \x01(\tR\rchannelSource\x12#\n" +
 	"\rsender_prefix\x18\x11 \x01(\tR\fsenderPrefix\x12\x1f\n" +
 	"\vsender_name\x18\x12 \x01(\tR\n" +
-	"senderNameB\r\n" +
+	"senderName\x12\x12\n" +
+	"\x04rssi\x18\x13 \x01(\x01R\x04rssi\x12\x12\n" +
+	"\x04path\x18\x14 \x01(\tR\x04path\x12$\n" +
+	"\x0epath_hash_mode\x18\x15 \x01(\x05R\fpathHashMode\x12\x17\n" +
+	"\atrip_ms\x18\x16 \x01(\x01R\x06tripMsB\r\n" +
 	"\v_channel_id\"e\n" +
 	"\x14ListMessagesResponse\x127\n" +
 	"\bmessages\x18\x01 \x03(\v2\x1b.meshcored.v1.MessageRecordR\bmessages\x12\x14\n" +
@@ -2927,7 +2999,7 @@ const file_meshcored_proto_rawDesc = "" +
 	"\x05limit\x18\x05 \x01(\rR\x05limit\x12\x16\n" +
 	"\x06offset\x18\x06 \x01(\rR\x06offsetB\x0f\n" +
 	"\r_payload_typeB\r\n" +
-	"\v_route_type\"\x9b\x02\n" +
+	"\v_route_type\"\x9f\x03\n" +
 	"\fPacketRecord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x0e\n" +
 	"\x02ts\x18\x02 \x01(\x04R\x02ts\x12\x12\n" +
@@ -2943,7 +3015,12 @@ const file_meshcored_proto_rawDesc = "" +
 	" \x01(\rR\n" +
 	"payloadLen\x12\x1f\n" +
 	"\vpayload_hex\x18\v \x01(\tR\n" +
-	"payloadHex\"b\n" +
+	"payloadHex\x12$\n" +
+	"\x0epath_hash_size\x18\f \x01(\rR\fpathHashSize\x12%\n" +
+	"\x0etransport_code\x18\r \x01(\tR\rtransportCode\x12\x14\n" +
+	"\x05scope\x18\x0e \x01(\tR\x05scope\x12\x1f\n" +
+	"\vpayload_ver\x18\x0f \x01(\rR\n" +
+	"payloadVer\"b\n" +
 	"\x14QueryPacketsResponse\x124\n" +
 	"\apackets\x18\x01 \x03(\v2\x1a.meshcored.v1.PacketRecordR\apackets\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x04R\x05total\"d\n" +
